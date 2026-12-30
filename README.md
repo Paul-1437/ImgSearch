@@ -69,7 +69,7 @@ python -m imgsearch vision review --run 1 --debug --output pilot-all.html
 Standard mode keeps the whole frame up to 1280 pixels and asks for structured subjects, relationships, bilingual visual keywords and separate related search phrases. Search runs locally on SQLite with the model offline. After changing folders, index again to refresh paths. Matching observations can be reused independently of their folder labels.
 
 ```bash
-python -m imgsearch vision index "/Volumes/Photos/云南/DJI" --context-root "/Volumes/Photos/云南" --key-file .env --concurrency 8
+python -m imgsearch vision index "/Volumes/Photos/" --context-root "/Volumes/Photos/" --key-file .env --concurrency 8
 python -m imgsearch vision search --run 1 "Yunnan" --also "DJI"
 python -m imgsearch vision search --run 1 "river"
 python -m imgsearch vision search --run 1 "river" --no-folders
