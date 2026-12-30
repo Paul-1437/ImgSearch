@@ -1,0 +1,15 @@
+# Run on an Apple Silicon Mac, Python 3.10+ (python -m venv venv && source venv/bin/activate)
+torch                # the macOS arm64 wheel includes the MPS backend
+open_clip_torch>=3.3.0
+timm>=1.0.29
+numpy
+pillow
+pillow-heif          # HEIC/HEIF (also Sony .HIF)
+rawpy                # RAW embedded previews (optional but recommended for RAW files)
+fastapi
+uvicorn
+pydantic>=2
+
+httpx>=0.24
+# tests only
+pytest

@@ -1,0 +1,20 @@
+__pycache__/
+.pytest_cache/
+.DS_Store
+venv/
+.venv/
+.imgsearch/
+preview.html
+*.sqlite*
+.env
+
+# Local notes, credentials and photo review artifacts
+HANDOFF*.md
+imgsearch-plan.md
+.env.*
+*.pem
+*.key
+*.html
+*.jsonl
+*.plist
+pilot/

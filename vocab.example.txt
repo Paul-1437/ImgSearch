@@ -1,0 +1,982 @@
+# ===========================================================================
+# vocab.txt — image-search tag vocabulary
+# ===========================================================================
+# Usage:
+#   imgsearch tags preview/apply --vocab vocab.txt
+#
+# Line format:
+#   name                        -> phrases made from the name ("a photo of {name}.")
+#   name = phrase | phrase      -> your own phrasings (usually more accurate)
+#   name = phrase @ 0.27        -> per-tag similarity floor (raise if too broad)
+#
+# Rules:
+#   * Lines starting with # are comments.
+#   * Tag names cannot contain commas.
+#   * Every tag becomes a Finder tag — TRIM after previewing. This file is a
+#     superset; delete anything your library never triggers.
+#   * Overlapping concepts (e.g. Temple / Chinese Temple / Pagoda) are marked
+#     with (OVERLAP) — pick the specific one, keep the broad one floored.
+#
+# DUPLICATE CHECK (this revision)
+#   No exact duplicate tag names exist. All tags added in this revision were
+#   checked against every existing tag name:
+#     - Boy / Girl are not duplicates of Child.
+#     - Sad Expression is not a duplicate of Serious Expression.
+#     - Mustache is not a duplicate of Beard (Beard's phrase side covers
+#       "facial hair", but Mustache is a distinct visual form).
+#     - Straight Hair is not a duplicate of Curly Hair (whose phrase side
+#       only mentions "wavy").
+#     - Full Body Shot is not a duplicate of Wide Shot (different concepts).
+#     - Earrings is not a duplicate of the broad Jewelry tag.
+#   The earlier removal of the duplicate Fruit tag (formerly in section 20)
+#   is still in place — Fruit lives only in section 7.
+#
+# SECTION MAP
+#   1  Light & Time of Day ......... 2  Weather & Seasons
+#   3  Landscape & Scenery ......... 4  Water & Elements
+#   5  Plants, Trees & Leaves ...... 6  Flowers
+#   7  Fruit, Nuts & Seeds ......... 8  Natural Details
+#   9  Animals ..................... 10 City & Streets
+#   11 Architecture — General & Modern
+#   12 Architecture — Historic & Vernacular
+#   13 Architecture — Religious (kept tight)
+#   14 Architecture — Regional & East Asian
+#   15 Cultural Elements & Artifacts
+#   16 People — Groups, Age & Body  (expanded)
+#   17 People — Face, Hair & Expressions (expanded)
+#   18 People — Clothing & Accessories (expanded)
+#   19 Poses & Gestures ............ 20 Objects & Everyday Things
+#   21 Events & Activities ......... 22 Documents & Screens
+#   23 Composition & Photo Style ... 24 Textures & Materials
+#   25 Colors & Tones
+#   A  Floor & trim notes (read before applying)
+# ===========================================================================
+
+
+# ---------------------------------------------------------------------------
+# 1. LIGHT & TIME OF DAY
+# ---------------------------------------------------------------------------
+Light = bright lighting | well-lit scene | soft natural light
+Dark = a dark scene | low light | underexposed photo @ 0.28
+Night = a photo taken at night | night scene | city lights at night @ 0.28
+Twilight = twilight | fading light after sunset
+Dawn = dawn | early morning twilight
+Dusk = dusk | evening twilight
+Golden Hour = warm golden hour light | soft sunset lighting
+Blue Hour = blue hour twilight | cool dusk light
+Midday Sun = harsh midday sunlight | overhead sun
+Sunset = a sunset | sunrise or golden hour sky | sun setting over horizon
+Sunrise = a sunrise | early morning light | dawn sky
+Moonlight = moonlit scene | moonlight at night
+Starlight = starry night | stars in the sky
+Overcast = overcast sky | cloudy dull lighting
+Backlit = backlit subject | silhouette against light
+Rim Light = rim lighting | edge glow on subject
+Dappled Light = dappled sunlight | light through leaves
+Candlelight = candlelight | warm candle glow
+Neon Glow = neon lights | glowing neon signs
+Artificial Light = artificial lighting | man-made light source
+Flash = flash photography | harsh flash lighting
+Long Exposure = long exposure | light trails | motion blur
+Harsh Shadow = hard shadows | strong contrast shadows
+Soft Shadow = soft shadows | gentle shading
+
+
+# ---------------------------------------------------------------------------
+# 2. WEATHER & SEASONS
+# ---------------------------------------------------------------------------
+Sky = the sky | sky only | sky and horizon
+Clouds = clouds | cloudy sky
+Cloudy Sky = overcast cloudy sky | thick cloud cover
+Clear Sky = clear blue sky | cloudless sky
+Sunbeam = sunbeams | rays of light through clouds
+Rain = rain | rainy scene
+Rainy = rainy weather | rain falling
+Storm = stormy weather | storm clouds
+Thunderstorm = thunderstorm | dark stormy sky with lightning
+Windy = windy scene | wind-blown
+Fog = fog | heavy fog | low visibility
+Mist = mist | misty atmosphere
+Foggy = foggy weather | misty scene
+Haze = haze | hazy atmosphere
+Smoke = smoke | smoky scene
+Lightning = lightning | lightning strike
+Rainbow = a rainbow | rainbow after rain
+Snow = snow-covered landscape | a snowy scene
+Snowy = snowy weather | snow falling
+Snowfall = falling snow | snowflakes in the air
+First Snow = first snow | fresh thin snow
+Melting Snow = melting snow | slush
+Ice = ice | frozen landscape
+Frost = frost | frosted surface
+Spring = spring scene | springtime
+Summer = summer scene | summery
+Autumn = autumn scene | fall season
+Winter = winter scene | snowy winter
+
+
+# ---------------------------------------------------------------------------
+# 3. LANDSCAPE & SCENERY
+# ---------------------------------------------------------------------------
+Landscape = a landscape | wide scenery | outdoor view @ 0.28
+Scenery = scenery | scenic view
+Mountain = mountains | a mountain landscape
+Snowy Mountain = snow-capped mountain | snowy peaks
+Mountain Range = mountain range | distant ridges
+Hill = a hill | rolling hills
+Valley = a valley | valley view
+Canyon = a canyon | rocky gorge
+Cliff = cliffs | rocky cliff edge
+Plateau = plateau | high flatland
+Island = an island | island coastline
+Coast = a coastline | shore and sea
+Bay = a bay | sheltered bay
+Harbor = a harbor | port
+Beach = a beach with sand and sea | a photo of a beach
+Sandy Beach = sandy beach | sand and shore
+Rocky Beach = rocky beach | pebbles and stones
+Desert = desert landscape | sand dunes
+Field = an open field | meadow
+Meadow = a meadow | grassy meadow with flowers
+Wheat Field = a wheat field | golden grain field
+Vineyard = a vineyard | rows of vines
+Farmland = farmland | agricultural fields
+Ranch = ranch | pasture with fences
+Forest = a forest with trees | woodland
+Pine Forest = pine trees | evergreen forest
+Autumn Forest = forest with autumn leaves | fall foliage
+Green Forest = lush green forest | dense green trees
+Rainforest = rainforest | tropical jungle
+Bare Trees = bare trees | leafless branches
+Tree Line = tree line | silhouetted trees against sky
+Trail = a hiking trail | path through nature
+Campsite = a campsite | tent in nature
+Cave = a cave | cave interior
+Rocky Terrain = rocky ground | rugged terrain
+
+
+# ---------------------------------------------------------------------------
+# 4. WATER & ELEMENTS
+# ---------------------------------------------------------------------------
+Water = water | water surface
+Water Surface = water surface | ripples on water
+Ocean = the ocean | sea and waves
+Waves = waves | crashing waves
+Sea Foam = sea foam | whitecaps
+River = a river | riverbank
+Stream = a stream | small flowing water
+Lake = a lake | a river or stream
+Pond = a pond | still pond water
+Waterfall = a waterfall | falling water
+Fountain = a fountain | water jet
+Puddle = puddle | reflection in a puddle
+Reflection in Water = reflection in water | water reflection
+Wet Ground = wet ground | damp pavement
+Dew = dew | morning dew
+Water Droplets = water droplets | droplets on a surface
+Sand = sand | sandy surface
+Mud = mud | muddy ground
+Soil = soil | dirt | bare earth
+Rock = rocks | rocky surface
+Boulder = boulder | large rock
+Pebbles = pebbles | small stones
+Sand Ripples = sand ripples | patterned sand
+Fire = fire | flames
+Moon = the moon | moon in the sky
+Sun = the sun | sun in the sky
+Star = stars | starry sky
+
+
+# ---------------------------------------------------------------------------
+# 5. PLANTS, TREES & LEAVES
+# ---------------------------------------------------------------------------
+Trees = trees | tree branches
+Single Tree = a single tree | lone tree
+Tree Trunk = tree trunk | trunk detail
+Bark = tree bark | bark texture
+Branch Detail = branch detail | twigs
+Twig = a twig | small branch
+Roots = roots | exposed tree roots
+Canopy = tree canopy | canopy of leaves
+Understory = understory | plants beneath trees
+Sapling = sapling | young tree
+Shrub = shrub | bush | bushy plant
+Hedge = hedge | trimmed hedge | hedgerow
+Grass = grass | grassy field
+Tall Grass = tall grass | wild grasses
+Weeds = weeds | wild weeds | weed patch
+Wild Plant = wild plant | uncultivated plant | wild vegetation @ 0.28
+Moss = moss | mossy surface
+Fern = ferns | fern leaves
+Fern Frond = fern frond | fern leaves
+Vine = vines | climbing vine
+Ivy = ivy | ivy leaves
+Thorn = thorns | thorny branch
+Cactus = a cactus | desert plant
+Succulent = succulent | succulent plant
+Houseplant = a houseplant | potted indoor plant
+Garden = a garden | garden scene
+Plant Bud = plant bud | leaf bud
+Sprout = sprout | seedling | new growth
+
+# -- leaves --
+Leaf Close-Up = close-up of a leaf | leaf detail | macro leaf
+Single Leaf = a single leaf | one leaf
+Leaves = leaves | foliage
+Leaf Veins = leaf veins | visible veins on a leaf
+Leaf Texture = leaf texture | leaf surface detail
+Broadleaf = broad leaf | wide flat leaf
+Needle Leaf = pine needles | needle-like leaves
+Compound Leaf = compound leaf | leaflets on a stem
+Serrated Leaf = serrated leaf edge | toothed leaf
+Lobed Leaf = lobed leaf | deeply lobed leaf
+Curled Leaf = curled leaf | leaf curling at edges
+Wilted Leaf = wilted leaf | drooping leaf
+Dried Leaf = dried leaf | dead leaf
+Yellowing Leaf = yellowing leaf | leaf turning yellow
+Variegated Leaf = variegated leaf | patterned leaf
+Green Leaves = green leaves | fresh green foliage
+Autumn Leaves = autumn leaves | orange and red fall leaves
+Red Leaves = red leaves | red foliage
+Yellow Leaves = yellow leaves | golden foliage
+Fallen Leaves = fallen leaves | leaves on the ground
+Leaf Litter = leaf litter | fallen leaves on ground
+Leaf Pile = pile of leaves | raked leaves
+Dew on Leaf = dew on a leaf | water droplets on leaf
+Rain on Leaf = rain on leaves | wet leaves
+Snow on Branches = snow on branches | snow-covered tree
+
+
+# ---------------------------------------------------------------------------
+# 6. FLOWERS
+# ---------------------------------------------------------------------------
+Flowers = flowers | a flower close-up
+Flower Close-Up = close-up of a flower | flower detail | macro flower
+Single Flower = a single flower | one bloom
+Flower Bud = flower bud | unopened bud
+Blossom = blossoms | blossoming tree @ 0.28
+Bloom = a bloom | blooming flower
+Flower Cluster = flower cluster | cluster of blooms
+Petal Detail = petal detail | close-up of petals
+Petal Texture = petal texture | delicate petals
+Stamen = stamen | stamens in a flower
+Pistil = pistil | flower center
+Pollen = pollen | pollen-covered flower
+Nectar = nectar | flower nectar
+Wilted Flower = wilted flower | drooping flower
+Dried Flower = dried flower | dried blooms
+Flower Petals = flower petals | petals on the ground | fallen petals
+Flower Petals on Ground = petals on the ground | fallen petals
+Flower Field = field of flowers | flower meadow
+Flower Bed = flower bed | garden flower bed
+Flower Garden = flower garden | flowering garden
+Hanging Flowers = hanging flowers | trailing blooms
+Vine Flowers = flowers on a vine | climbing flowers
+Wildflowers = wildflowers | wildflower meadow
+Wildflower Patch = wildflower patch | wildflowers growing
+Red Flowers = red flowers | red blooms
+Pink Flowers = pink flowers | pink blossoms
+White Flowers = white flowers | white blossoms
+Yellow Flowers = yellow flowers | yellow blooms
+Purple Flowers = purple flowers | purple blooms
+Blue Flowers = blue flowers | blue blossoms
+Rose = rose | rose flower
+Sunflower = sunflower | sunflowers
+Tulip = tulip | tulips
+Daisy = daisy | daisies
+Orchid = orchid | orchid flower
+Lavender = lavender | lavender field
+Lotus = lotus | lotus flower
+Cherry Blossom = cherry blossoms | sakura
+
+
+# ---------------------------------------------------------------------------
+# 7. FRUIT, NUTS & SEEDS
+# ---------------------------------------------------------------------------
+Fruit = fruit | fresh fruit
+Fruit Close-Up = close-up of fruit | fruit detail
+Fruit on Tree = fruit on a tree | fruit hanging from branches
+Fruit Cluster = fruit cluster | clustered fruit
+Ripe Fruit = ripe fruit | mature fruit
+Unripe Fruit = unripe fruit | green unripe fruit
+Overripe Fruit = overripe fruit | very ripe fruit
+Rotten Fruit = rotten fruit | decaying fruit
+Fallen Fruit = fallen fruit | fruit on the ground
+Cut Fruit = cut fruit | sliced fruit
+Fruit Slice = fruit slice | cross-section of fruit
+Fruit Seeds = fruit seeds | seeds inside fruit
+Fruit Skin = fruit skin | peel texture
+Citrus Fruit = citrus fruit | oranges and lemons
+Apple = apple | apples
+Pear = pear | pears
+Banana = banana | bananas
+Grapes = grapes | bunch of grapes
+Berries = berries | berry cluster
+Strawberry = strawberry | strawberries
+Blueberry = blueberry | blueberries
+Cherry = cherries | cherry fruit
+Peach = peach | peaches
+Plum = plum | plums
+Mango = mango | mangoes
+Pineapple = pineapple | pineapples
+Watermelon = watermelon | watermelon slice
+Melon = melon | melons
+Tomato = tomato | tomatoes
+Pumpkin = pumpkin | pumpkins
+Orchard = orchard | fruit orchard
+Fruit Basket = fruit basket | bowl of fruit
+Fruit Market = fruit market | fruit stand
+Nut = nuts | nuts in shell
+Acorn = acorn | acorns
+Pine Cone = pine cone | cones on a branch
+Seed = seeds | seed detail
+Seed Head = seed head | dried seed heads
+Seed Pod = seed pod | pods on a plant
+Seedling = seedling | germinating seed
+
+
+# ---------------------------------------------------------------------------
+# 8. NATURAL DETAILS
+# ---------------------------------------------------------------------------
+Nature Close-Up = nature close-up | natural detail | macro nature @ 0.28
+Natural Texture = natural texture | organic pattern | natural surface detail
+Mushroom = mushroom | mushrooms growing
+Wild Mushroom = wild mushroom | forest mushroom
+Fungus = fungus | fungal growth
+Lichen = lichen | lichen on bark or rock
+Moss Patch = moss patch | moss on rocks | mossy ground
+Algae = algae | green algae on water
+Seaweed = seaweed | kelp
+Coral = coral | coral reef
+Shell = seashell | shells
+Feather = feather | bird feather
+Nest = nest | bird nest
+Spider Web = spider web | cobweb
+Animal Track = animal tracks | footprints in nature
+Driftwood = driftwood | weathered wood
+Fallen Branch = fallen branch | broken branch
+Ice Crystal = ice crystals | frozen detail
+
+
+# ---------------------------------------------------------------------------
+# 9. ANIMALS
+# ---------------------------------------------------------------------------
+Wildlife = wildlife | wild animal
+Dog = a dog
+Cat = a cat
+Birds = a bird
+Waterfowl = ducks or geese on water | water birds
+Horse = a horse
+Fish = a fish | fish underwater
+Insect = an insect | bug close-up
+Butterfly = a butterfly
+Bee = a bee | bee on a flower
+Spider = a spider | spiderweb
+Deer = a deer | deer in nature
+Pet = a pet animal | pet close-up
+
+
+# ---------------------------------------------------------------------------
+# 10. CITY & STREETS
+# ---------------------------------------------------------------------------
+Cityscape = a cityscape | city skyline | urban view @ 0.28
+City = a city street with buildings | urban skyline
+Urban Detail = urban detail | city detail
+Street = a street scene | road in a city
+Alley = an alley | narrow street
+Sidewalk = sidewalk | pavement
+Crosswalk = crosswalk | pedestrian crossing
+Plaza = a plaza | public square
+Park = a park | green space in a city
+Playground = playground | play equipment
+Skyline = skyline | city skyline at dusk
+Traffic = traffic | cars on a road
+Parking = parking area | parked cars
+Streetlight = streetlights | street lamp glow
+Neon Sign = neon signs | glowing signs
+Graffiti = graffiti | street art
+Market Street = market street | street market
+Storefront = a storefront | shop front
+Cafe Exterior = cafe exterior | cafe seating outside
+Fence = a fence | fenced area
+Wall = a wall | textured wall
+
+
+# ---------------------------------------------------------------------------
+# 11. ARCHITECTURE — GENERAL & MODERN
+# ---------------------------------------------------------------------------
+# Deliberately worded around materials / clean lines so these do NOT drift
+# into historic or religious tags. See notes in section A.
+Architecture = a building exterior | the interior of a building
+Building Exterior = building exterior | outside of a building
+Building Interior = building interior | inside a building
+Facade = a building facade | front of a building
+Glass Building = a glass skyscraper | reflective glass facade
+Glass Reflection = glass reflections | reflective windows
+Concrete Building = concrete building | concrete surfaces
+Steel Building = steel building | exposed steel structure
+Brick Building = a brick building | brick wall
+Wooden Building = wooden building | timber facade
+Stone Building = stone building | stone masonry
+Modern Building = modern architecture | contemporary building | clean modern design @ 0.30
+Contemporary Skyscraper = contemporary skyscraper | new glass high-rise
+High-Rise = high-rise building | multi-storey block
+Skyscraper = a skyscraper | tall building
+Office Building = office building | corporate building
+Apartment Block = apartment block | residential high-rise
+Residential Building = residential building | housing block
+Tower = a tower | tall freestanding tower @ 0.28
+Observation Tower = observation tower | viewing tower
+Clock Tower = clock tower | tower with a clock face
+Water Tower = water tower | elevated water tank
+Radio Tower = radio tower | transmission mast
+Lighthouse = a lighthouse | lighthouse on the coast
+Windmill = windmill | wind turbine
+Silo = silo | storage silo
+Warehouse = warehouse | industrial shed
+Factory = factory | industrial plant
+Power Plant = power plant | industrial energy facility
+Stadium = stadium | sports arena
+Airport Terminal = airport terminal | airport building
+Train Station = train station | railway station
+Bridge = a bridge | bridge structure
+Overpass = overpass | elevated road
+Tunnel = a tunnel | tunnel interior
+Parking Garage = parking garage | multi-level car park
+Rooftop = a rooftop | roof view
+Balcony = a balcony | balconies on a facade
+Stairs = stairs | staircase
+Elevator = elevator | escalator
+Window = windows | window detail
+Door = a door | doorway
+Gate = a gate | gated entrance
+Awning = awning | canopy over an entrance
+
+
+# ---------------------------------------------------------------------------
+# 12. ARCHITECTURE — HISTORIC & VERNACULAR
+# ---------------------------------------------------------------------------
+Historic Building = historic building | heritage architecture | old building
+Old Building = an old building | weathered old facade
+Ruins = ruins | crumbling ruins
+Castle = a castle | castle walls
+Fortress = fortress | defensive walls
+Palace = palace | grand palace building
+Mansion = mansion | large manor house
+House = a house | residential house
+Villa = villa | villa with garden
+Cabin = cabin | wooden cabin
+Cottage = cottage | small country house
+Farmhouse = farmhouse | rural farm building
+Barn = barn | wooden barn
+Tudor Building = half-timbered building | Tudor style facade
+Victorian House = Victorian house | ornate Victorian facade
+Colonial Building = colonial building | colonial architecture
+Neoclassical Building = neoclassical facade | building with columns
+Gothic Architecture = gothic architecture | pointed arches | gothic facade
+Baroque Architecture = baroque facade | ornate baroque detail
+Romanesque Building = romanesque building | rounded stone arches
+Art Deco Building = art deco building | geometric art deco facade
+Brutalist Building = brutalist building | raw concrete architecture
+Bauhaus Building = bauhaus building | functionalist modernism
+Mediterranean Building = whitewashed walls | Mediterranean style
+Nordic Building = Scandinavian architecture | wooden Nordic building
+Rustic Building = rustic building | weathered rural structure
+Arch = an archway | architectural arches
+Dome = a dome | domed roof
+Spire = a spire | pointed spire
+Column = columns | stone pillars
+Courtyard = courtyard | inner courtyard
+Alcove = alcove | recessed niche
+Mosaic = mosaic | tiled mosaic detail
+Stained Glass = stained glass window | colored glass
+Wrought Iron = wrought iron detail | iron railing
+
+
+# ---------------------------------------------------------------------------
+# 13. ARCHITECTURE — RELIGIOUS (kept tight, high floors)
+# ---------------------------------------------------------------------------
+# These are the tags most likely to over-fire. Phrasings are specific and
+# floors are raised; trim any you don't actually shoot.
+Religious Building = religious building | place of worship @ 0.32
+Church = a church with a steeple | a church building | church exterior @ 0.32
+Cathedral = a cathedral | grand cathedral facade @ 0.32
+Chapel = small chapel | chapel building @ 0.32
+Steeple = a steeple | church steeple with cross @ 0.33
+Bell Tower = bell tower | campanile @ 0.33
+Cross on Building = a cross on a building | Christian cross atop a roof @ 0.33
+Mosque = a mosque | mosque with minaret @ 0.32
+Minaret = minaret | tall slender tower of a mosque @ 0.33
+Synagogue = synagogue | Jewish place of worship @ 0.33
+Monastery = monastery | monastic complex @ 0.32
+Convent = convent | religious residence @ 0.33
+Shrine = shrine | small shrine structure @ 0.32
+Altar = altar | altar table @ 0.32
+Temple = temple | temple building @ 0.30 (OVERLAP with 14)
+
+
+# ---------------------------------------------------------------------------
+# 14. ARCHITECTURE — REGIONAL & EAST ASIAN
+# ---------------------------------------------------------------------------
+# Generic regional tags first, then specific forms. Chinese/Japanese/Korean
+# forms are split out so a generic "Temple" tag can stay floored.
+
+# -- East Asia: general --
+East Asian Architecture = East Asian architecture | traditional East Asian building
+Wooden Pillars = wooden pillars | red painted columns
+Curved Roof = curved roof eaves | upturned roof corners
+Tiled Roof = tiled roof | roof tiles
+Lattice Window = lattice window | geometric wooden lattice
+Wooden Screen = lattice screen | carved wooden screen
+Dougong Bracket = dougong | interlocking wooden brackets
+Stone Lion = guardian lion | stone lion statue
+Incense Burner = incense burner | censer
+Prayer Flags = prayer flags | Tibetan prayer flags
+Buddha Statue = Buddha statue | Buddhist statue
+
+# -- Chinese --
+Chinese Architecture = Chinese architecture | traditional Chinese building @ 0.30
+Chinese Tower = Chinese tower | traditional multi-tier Chinese tower @ 0.32
+Chinese Pavilion = Chinese pavilion | open-sided garden pavilion
+Chinese Gate = paifang | Chinese ceremonial gate
+Chinese Courtyard = siheyuan | walled courtyard house
+Chinese Temple = Chinese temple | temple with red columns and tiled roof @ 0.32
+Chinese Palace = Chinese palace | imperial palace building
+Chinese Garden = classical Chinese garden | scholar's garden
+Chinese Wall = long defensive wall | crenellated wall
+Pagoda = pagoda | multi-tiered Buddhist pagoda @ 0.32 (OVERLAP with Chinese Tower)
+
+# -- Japan --
+Japanese Architecture = Japanese architecture | traditional Japanese building
+Japanese Temple = Japanese temple | temple with wooden veranda
+Japanese Torii Gate = torii | torii gate
+Japanese Castle = Japanese castle | castle with stone base and white walls
+Japanese House = minka | traditional Japanese house
+
+# -- Korea --
+Korean Architecture = Korean architecture | traditional Korean building
+Korean Hanok = hanok | traditional Korean house
+Korean Palace = Korean palace | palace hall with painted eaves
+
+# -- South & Southeast Asia --
+Southeast Asian Temple = Thai temple | wat | gilded temple spire
+Indian Temple = Hindu temple | carved stone temple tower
+Stupa = stupa | domed Buddhist monument
+
+# -- Middle East & Islamic --
+Islamic Architecture = Islamic architecture | geometric facade
+Middle Eastern Architecture = Middle Eastern architecture | desert town buildings
+Arabesque = arabesque pattern | intricate geometric ornament
+Windcatcher = windcatcher tower | traditional cooling tower
+
+# -- Europe & Americas --
+European Architecture = European architecture | old European building
+European Old Town = old town street | historic town square
+European Church = European church | village church with tower @ 0.33
+Russian Architecture = Russian architecture | onion dome | Russian orthodox church
+American Architecture = American architecture | American building style
+
+
+# ---------------------------------------------------------------------------
+# 15. CULTURAL ELEMENTS & ARTIFACTS
+# ---------------------------------------------------------------------------
+# -- writing & inscriptions --
+Chinese Characters = Chinese characters | Hanzi text | Chinese writing @ 0.30
+Calligraphy = calligraphy | brush-written characters
+Calligraphy Plaque = a calligraphy plaque | framed calligraphy | inscribed board
+Architectural Calligraphy Plaque = a plaque above a doorway | inscribed architectural plaque | name board on a building
+Horizontal Inscription Board = bian'e | horizontal inscribed board over a hall
+Stone Inscription = stone inscription | carved stone text
+Stele = stone stele | inscribed stone monument
+Couplet = couplet on a doorway | vertical couplet text
+Seal Stamp = Chinese seal | red seal stamp
+Ink Brushes = ink brushes | brush and ink set
+
+# -- decoration & objects --
+Lantern = lanterns | hanging lanterns
+Red Lantern = red lantern | red hanging lanterns
+Paper Lantern = paper lantern | glowing paper lantern
+Knot Decoration = Chinese knot | decorative knot
+Dragon Motif = dragon decoration | dragon carving
+Cultural Mask = traditional mask | opera mask
+Folding Fan = folding fan | hand fan
+Ceramic = ceramic vase | pottery
+Porcelain = blue and white porcelain | fine porcelain
+Jade = jade object | jade carving
+Bronze Vessel = ancient bronze vessel | ritual bronze
+Silk Fabric = silk fabric | silk textile
+Tea Set = tea set | teapot and cups
+Tea Ceremony = tea ceremony setting | traditional tea preparation
+Scroll Painting = hanging scroll | scroll painting
+Ink Painting = ink wash painting | Chinese ink painting
+
+# -- dress & performance --
+Hanfu = hanfu | traditional Chinese clothing
+Qipao = qipao | cheongsam
+Kimono = kimono | traditional Japanese clothing
+Regional Costume = traditional regional clothing | folk costume
+Cultural Performance = traditional performance | cultural event
+Dragon Dance = dragon dance | lion dance
+Festival Decoration = festival decorations | holiday decorations
+
+
+# ---------------------------------------------------------------------------
+# 16. PEOPLE — GROUPS, AGE & BODY
+# ---------------------------------------------------------------------------
+People = people | a person | a group of people @ 0.28
+One Person = one person | a single person
+Two People = two people | a couple
+Group = a group of people | a crowd
+Family = family | family members together | family portrait
+Friends = friends | group of friends | friendly group
+Portrait = a portrait of a person | a close-up of a face
+Selfie = a selfie | self-portrait photo
+
+# -- age --
+Baby = a baby | an infant
+Toddler = toddler | walking toddler | young child taking steps
+Child = a child | a young kid
+Boy = a boy | young boy
+Girl = a girl | young girl
+Teenager = teenager | adolescent
+Young = a young person | youth | young adult
+Middle Aged = middle-aged person | adult
+Senior = an elderly person | an old person | senior
+
+# -- gender --
+Man = a man | male person
+Woman = a woman | female person
+
+# -- body --
+Pregnant = pregnant woman | pregnancy | expectant mother
+Slim Body = slim figure | slender person | thin build
+Muscular = muscular build | athletic physique | well-built person
+Plus Size = plus size figure | curvy body | larger build
+
+# -- framing --
+Full Body Shot = full body shot | whole person in frame | head to toe
+Upper Body = upper body view | from the waist up | torso framing
+
+# -- view direction --
+Profile = side profile | face in profile
+Back View = seen from behind | back view of a person
+
+# -- OPTIONAL / SENSITIVE: appearance-based tags.
+# CLIP's accuracy on these is uneven and they can over-fire; test carefully
+# with preview --html and delete the block entirely if not needed.
+Asian Person = a person of East Asian appearance | East Asian person @ 0.30
+Black Person = a person with dark skin | Black person @ 0.30
+White Person = a person with light skin | Caucasian person @ 0.30
+South Asian Person = a person of South Asian appearance | Indian person @ 0.30
+
+
+# ---------------------------------------------------------------------------
+# 17. PEOPLE — FACE, HAIR & EXPRESSIONS
+# ---------------------------------------------------------------------------
+# -- framing & expressions --
+Face Close-Up = close-up of a face | facial close-up
+Smile = a smiling person | a smile | smiling face
+Laughing = people laughing | laughter | joyful expression
+Wink = a person winking | one eye closed | blinking @ 0.26
+Serious Expression = serious expression | neutral face
+Sad Expression = sad expression | sorrowful face | downcast look
+Angry Expression = angry expression | angry face | scowl
+Surprised Expression = surprised expression | shocked face | wide-eyed look
+Thoughtful Expression = thoughtful expression | pensive look | contemplative face
+Crying = crying | tears on face | weeping
+Yawning = yawning | open-mouthed yawn | sleepy expression
+Eyes Closed = eyes closed | resting eyes
+
+# -- face & head --
+Ears = ears | visible ears
+Freckles = freckles | freckled face
+Makeup = makeup | styled face
+Bald = bald head | shaved head
+
+# -- hair --
+Short Hair = short hair | cropped hair
+Long Hair = long hair | flowing hair
+Straight Hair = straight hair | sleek hair
+Curly Hair = curly hair | wavy hair
+Blonde Hair = blonde hair | fair hair
+Dark Hair = dark hair | black hair
+Red Hair = red hair | ginger hair
+Grey Hair = grey hair | silver hair
+Ponytail = ponytail | tied-back hair
+Bun = hair bun | top knot | bun hairstyle
+Braided Hair = braided hair | braids
+Bangs = bangs | fringe over the forehead
+Afro = afro hairstyle | rounded voluminous hair
+Dreadlocks = dreadlocks | dreads
+
+# -- facial hair --
+Beard = a beard | facial hair
+Mustache = mustache | upper-lip facial hair
+
+# -- skin & body markings --
+Tattoo = tattoos | tattooed skin
+Body Piercing = body piercing | piercings | pierced skin
+
+
+# ---------------------------------------------------------------------------
+# 18. PEOPLE — CLOTHING & ACCESSORIES
+# ---------------------------------------------------------------------------
+# -- eyewear & headwear --
+Glasses = glasses | eyeglasses
+Sunglasses = sunglasses | shades
+Hat = a hat | wearing a cap
+
+# -- outerwear --
+Scarf = a scarf | wearing a scarf
+Hoodie = a hoodie | wearing a hoodie
+Jacket = a jacket | outerwear
+
+# -- formal & everyday --
+Dress = a dress | wearing a dress
+Suit = a suit | formal wear
+Uniform = a uniform | work uniform
+Jeans = jeans | denim
+Sportswear = sportswear | athletic clothing
+
+# -- bags --
+Backpack = backpack | wearing a backpack
+Handbag = handbag | shoulder bag
+
+# -- jewelry --
+Jewelry = jewelry | necklace or bracelet
+Earrings = earrings | ear jewelry
+Watch = wristwatch | wearing a watch
+
+# -- carried / weather --
+Umbrella = umbrella | holding an umbrella
+
+# -- footwear --
+Barefoot = barefoot | without shoes | bare feet
+Sandals = sandals | open-toed shoes
+Boots = boots | ankle boots | tall boots
+Sneakers = sneakers | trainers | athletic shoes
+
+
+# ---------------------------------------------------------------------------
+# 19. POSES & GESTURES
+# ---------------------------------------------------------------------------
+Standing = a person standing | standing pose
+Sitting = a person sitting | seated pose
+Lying = a person lying down | lying pose
+Kneeling = kneeling | on one knee
+Crouching = crouching | squatting
+Leaning = leaning against something | leaning pose
+Walking = a person walking | walking pose
+Running = a person running | running pose
+Jumping = a person jumping | mid-air pose
+Climbing = climbing | scaling a wall
+Swimming = swimming | in the water
+Cycling = cycling | riding a bike
+Skiing = skiing | on skis
+Skateboarding = skateboarding | on a skateboard
+Thumbs Up = a thumbs up gesture | hand giving thumbs up
+Arms Up = arms raised up | hands in the air
+Spread Arms = arms spread wide | open arms pose
+Wave = a person waving | waving hand
+Pointing = pointing at something | finger pointing
+Peace Sign = peace sign | V sign
+Fist Bump = fist bump | knuckles touching
+Salute = a salute | saluting
+Hugging = hugging | an embrace
+Holding Hands = holding hands | clasped hands
+Hands in Pockets = hands in pockets | casual standing pose
+Crossed Arms = arms crossed | crossed arms pose
+Dancing = dancing | dance pose
+Yoga Pose = yoga pose | stretching pose
+Stretching = stretching | arms stretched
+Holding Object = holding an object | hands holding something
+Looking Away = looking away | gazing off camera
+Looking at Camera = looking at the camera | direct gaze
+
+
+# ---------------------------------------------------------------------------
+# 20. OBJECTS & EVERYDAY THINGS
+# ---------------------------------------------------------------------------
+Guitar = a guitar | acoustic guitar
+Musical Instrument = a musical instrument | instrument being played
+Book = a book | open book
+Coffee = a cup of coffee | coffee cup
+Food = a plate of food | a meal on a table
+Flower Pot = a flower pot | potted plant
+Car = a car | a vehicle on a road
+Boat = a boat on water | a ship
+Aircraft = an airplane | an aircraft in the sky
+Train = a train | railway
+Bicycle = a bicycle | bike
+Motorcycle = a motorcycle | motorbike
+Balloon = a balloon | balloons floating
+Flag = a flag | flags waving
+Sign = a sign | signage
+Signboard = a signboard | information sign
+Furniture = furniture | home interior
+Lamp = a lamp | lamp light
+Clock = a clock | clock face
+Phone = a phone | smartphone
+Computer = a computer | laptop
+Window Light = light through a window | window glow
+Toy = a toy | toys
+Game = a game | playing a game
+Art = artwork | painting
+Sculpture = a sculpture | statue
+Candle = a candle | lit candle
+Bottle = a bottle | glass bottle
+Cup = a cup | mug
+Table Setting = table setting | set table
+Tool = a tool | hand tool
+Luggage = luggage | suitcase
+
+
+# ---------------------------------------------------------------------------
+# 21. EVENTS & ACTIVITIES
+# ---------------------------------------------------------------------------
+Sports = people playing sports
+Celebration = celebration | party scene
+Wedding = a wedding | wedding scene
+Concert = a concert | live music performance
+Fireworks = fireworks | fireworks display
+Picnic = a picnic | picnic scene
+Camping = camping | tent in nature
+Hiking = hiking | trail walking
+Travel = travel | travel scene
+Commuting = commuting | people on transit
+Work = working | office scene
+Study = studying | desk with books
+Cooking = cooking | food preparation
+Market = a market | market stalls
+Festival = festival | festive event
+Performance = performance | stage performance
+
+
+# ---------------------------------------------------------------------------
+# 22. DOCUMENTS & SCREENS
+# ---------------------------------------------------------------------------
+Document = a photo of a document | a screenshot of text
+Screenshot = a screenshot | screen capture
+Text = text | writing
+Handwriting = handwriting | handwritten note
+Chart = a chart | graph
+Map = a map | cartography
+Signage Text = signage text | letters on a sign
+License Plate = license plate | vehicle plate
+
+
+# ---------------------------------------------------------------------------
+# 23. COMPOSITION & PHOTO STYLE
+# ---------------------------------------------------------------------------
+Close Up = close-up shot | macro detail
+Wide Shot = wide shot | expansive view
+Aerial = aerial view | from above | drone shot
+Low Angle = low angle shot | looking up
+High Angle = high angle shot | looking down
+Black and White = black and white photo | monochrome
+Blurry = blurry photo | out of focus
+Bokeh = bokeh | shallow depth of field
+HDR = high dynamic range | vivid colors
+Vintage = vintage look | retro photo
+Minimal = minimalist composition | simple scene
+Pattern = repeating pattern | texture
+Symmetry = symmetrical composition | symmetry
+Silhouette = silhouette | dark outline against light
+Leading Lines = leading lines | strong perspective
+Frame Within Frame = frame within a frame | framed composition
+Candid = candid photo | unposed moment
+Flat Lay = flat lay | objects arranged from above
+
+
+# ---------------------------------------------------------------------------
+# 24. TEXTURES & MATERIALS
+# ---------------------------------------------------------------------------
+Wood Texture = wood grain | wooden texture
+Stone Texture = stone surface | rough stone
+Metal Texture = metal surface | metallic sheen
+Fabric Texture = fabric | cloth texture
+Rust = rust | rusty metal
+Cracked = cracked surface | cracks
+Smooth = smooth surface | polished finish
+Rough = rough texture | coarse surface
+Peeling Paint = peeling paint | weathered paint
+Wet Surface = wet surface | rain-slicked surface
+
+
+# ---------------------------------------------------------------------------
+# 25. COLORS & TONES
+# ---------------------------------------------------------------------------
+Red = red tones | dominant red
+Orange = orange tones | warm orange
+Yellow = yellow tones | bright yellow
+Green = green tones | lush green
+Blue = blue tones | cool blue
+Purple = purple tones | violet hues
+Pink = pink tones | pinkish hue
+Brown = brown tones | earthy brown
+Black = black dominant | dark tones
+White = white dominant | bright white
+Grey = grey tones | neutral grey
+Colorful = colorful scene | vivid colors
+Pastel = pastel colors | soft tones
+Monochrome = monochrome | single color palette
+
+
+# ===========================================================================
+# SECTION A. FLOOR & TRIM NOTES — read before running `apply`
+# ===========================================================================
+#
+# 1. RUN PREVIEW FIRST
+#    `preview --html` and scroll the borderline hits. Broad tags are the ones
+#    that mislabel: People, Dark, Light, Night, Landscape, Cityscape, Smile,
+#    Blossom, Wild Plant, Nature Close-Up, Temple, Church, and the appearance
+#    tags in section 16 (Asian Person / Black Person / White Person /
+#    South Asian Person).
+#
+# 2. KEEPING "Modern Building" FROM HITTING "Church"
+#    - Church is phrased around steeple / cross and floored at @ 0.32. If a
+#      modern building still lands there, raise to @ 0.35 or tighten to
+#      "a church with a steeple and cross".
+#    - Modern Building is phrased around "modern architecture / clean modern
+#      design" and floored at @ 0.30. If it pulls in old buildings, raise it.
+#    - Never give Modern Building the phrase "building" alone — that is what
+#      leaks into religious and historic tags.
+#    - Same discipline for Religious Building @ 0.32: it should only fire when
+#      nothing more specific matched.
+#
+# 3. OVERLAP PAIRS — pick the specific tag, keep the broad one floored
+#    Temple / Chinese Temple / Japanese Temple / Pagoda / Chinese Tower
+#      -> Generic Temple @ 0.30; the regional ones @ 0.32.
+#    Chinese Tower vs Pagoda: use Chinese Tower for non-religious multi-tier
+#      towers (city gates, drum/bell towers) and Pagoda for Buddhist towers.
+#    Calligraphy vs Chinese Characters vs Calligraphy Plaque vs Architectural
+#      Calligraphy Plaque: plaques require a physical board — the plain tags
+#      should not match a wall of signage.
+#    Lantern / Red Lantern / Paper Lantern: three levels of specificity; trim
+#      to whichever you actually shoot.
+#    Leaves / Leaf Close-Up / Leaf Texture: keep the close-ups; floor Leaves.
+#    Moss / Moss Patch, Fog / Foggy, Snow / Snowy: near-duplicates by design —
+#      delete one of each pair after preview.
+#    Flower Petals / Flower Petals on Ground: near-duplicate phrasings; delete
+#      one if they fire on the same photos.
+#    Boy / Girl vs Child: Child is the broad bucket; keep Boy and Girl only
+#      if you actually need the split.
+#    Smile / Laughing / Serious Expression / Sad Expression: overlapping
+#      expression clusters — preview, then trim whichever never separates.
+#    Man / Woman vs the optional appearance tags in section 16: keep them
+#      separate; if the appearance tags over-fire, delete that block entirely.
+#    Beard / Mustache: Beard's phrases mention "facial hair", so a mustache-
+#      only image may pull both. Raise Mustache if they collide.
+#    Curly Hair vs Straight Hair: phrase sides are disjoint enough; keep both.
+#    Full Body Shot vs Upper Body vs Portrait vs Face Close-Up: a framing
+#      ladder — preview, then delete levels that never get their own hits.
+#
+# 4. TRIM RUTHLESSLY
+#    This file is a superset. Every tag becomes a Finder tag. After the first
+#    pass, delete everything that fired zero or fewer than ~5 photos, and
+#    delete every pair where one of the two is strictly better.
+#
+# 5. NAMING RULES REMINDER
+#    Tag names cannot contain commas. Use slashes or hyphens for compound
+#    ideas; put the most distinctive phrasing first on the right-hand side.
+# ===========================================================================
