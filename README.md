@@ -2,6 +2,94 @@
 
 Use the command line to index photographs, search by meaning and apply Finder tags. MobileCLIP2-L/14 runs through PyTorch MPS on Apple Silicon. Each library keeps its image embeddings in SQLite. Search runs in memory. The optional search API listens on `127.0.0.1` and requires a token.
 
+## Start here on a new Mac or user account
+
+Choose the workflow you need:
+
+| Goal | Commands | Credentials |
+|---|---|---|
+| Generate bilingual descriptions and keywords | `vision check`, `vision index` | Your local vision server's API key, only if required |
+| Search or review saved vision results | `vision runs`, `vision search`, `vision review` | None. You need the account's results database |
+| Search by visual similarity with MobileCLIP | `index`, `search` | No vision key. See [MobileCLIP setup](#mobileclip-setup) |
+| Connect an app to ImgSearch's optional HTTP API | `serve` | Separate `X-Token` printed by `serve` |
+
+### 1. Install under your own account
+
+Use Terminal on an Apple Silicon Mac with Python 3.10 or newer. Python 3.13 was used for testing. For a fresh checkout with Git installed:
+
+```bash
+git clone https://github.com/Paul-1437/ImgSearch.git "$HOME/ImgSearch"
+cd "$HOME/ImgSearch"
+```
+
+Already cloned or downloaded the source ZIP? Skip the clone. Unzip if necessary, type `cd ` with a trailing space, drag the extracted project folder into Terminal and press Return. **Use the folder containing `requirements.txt`**, one level above the inner `imgsearch` package.
+
+```bash
+pwd
+ls README.md requirements.txt imgsearch/__main__.py
+python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m imgsearch -h
+```
+
+If the file check fails, correct the folder before continuing. The last command should list the available commands without contacting a model. Create a fresh `.venv` for this account.
+
+### 2. Connect to your local vision server
+
+Start a trusted OpenAI-compatible vision server separately and make a vision-capable model available. Use the server's actual loopback URL. For example, for oMLX on port 8000:
+
+```bash
+export IMGSEARCH_VISION_URL=http://127.0.0.1:8000/v1
+```
+
+For a server on port 1234 use `http://127.0.0.1:1234/v1`. ImgSearch defaults to port 1234. Running `python -m imgsearch serve` starts the optional search API and cannot supply vision recognition.
+
+### 3. Verify the connection before indexing
+
+These examples assume a local server without authentication. If your server requires a key, set `IMGSEARCH_VISION_KEY` in your environment before continuing. No `.env` file is required.
+
+```bash
+python -m imgsearch vision status
+```
+
+Copy an exact ID from the returned `models` list. Replace the example below if your ID differs. The color check uses two generated images and sends no personal photos.
+
+```bash
+export IMGSEARCH_VISION_MODEL='Qwen4-35B-A3B-oQ4h-mtp'
+python -m imgsearch vision check
+```
+
+Look for `"color_check": "pass"`. Continue to [Run a read-only pilot](#run-a-read-only-pilot) for a resumable folder scan. To test one photo separately, substitute its actual path:
+
+```bash
+python -m imgsearch vision analyze "/Volumes/Photos/example.ARW"
+```
+
+### Returning in a new Terminal window
+
+Repeat the directory, activation and export commands with your own path, URL and model ID. You do not need to reinstall the packages.
+
+```bash
+cd "$HOME/ImgSearch"
+source .venv/bin/activate
+export IMGSEARCH_VISION_URL=http://127.0.0.1:8000/v1
+export IMGSEARCH_VISION_MODEL='Qwen4-35B-A3B-oQ4h-mtp'
+python -m imgsearch vision runs
+```
+
+### Troubleshooting a new account
+
+| Symptom | What to check |
+|---|---|
+| `No module named imgsearch` or a missing dependency | Run from the project root. Activate this account's virtual environment and use `python -m pip install -r requirements.txt`. |
+| HTTP 401 or 403 | Check the model server’s access settings and the `IMGSEARCH_VISION_KEY` environment variable. |
+| Server unavailable or model missing | Check that the server is running under an accessible account, verify the port and `/v1`, then repeat `vision status`. |
+| Color check fails | Confirm the selected model supports image input. Check the server's model and reasoning settings. |
+| No previous runs or database cannot be opened | Each macOS account has its own `~/Library/Application Support/ImgSearch/vision.sqlite3`. A fresh account has no runs until its first batch. A clone contains no prior results. Use `--database` consistently if using a separate authorized database. Preserve the original for undo. |
+| Photo folder inaccessible | Verify the drive is mounted and that the current account and Terminal have permission to read the folder. |
+
 ## Command help
 
 Run `python3 -m imgsearch -h` for the full command list. Append `-h` or `--help` to a group or individual command for its options. Help does not open a library or contact the model server.
@@ -15,18 +103,6 @@ python3 -m imgsearch tags undo -h
 
 ## Local vision recognition
 
-MobileCLIP indexing and search work independently of the local vision server. Start an OpenAI-compatible multimodal server separately. The existing `imgsearch serve` command only serves search results.
-
-```bash
-export IMGSEARCH_VISION_URL=http://127.0.0.1:1234/v1
-python -m imgsearch vision status
-export IMGSEARCH_VISION_MODEL='exact ID from status'
-python -m imgsearch vision check
-python -m imgsearch vision analyze "/Volumes/Photos/example.ARW"
-```
-
-For oMLX on port 8000, set `IMGSEARCH_VISION_URL=http://127.0.0.1:8000/v1`. Set `IMGSEARCH_VISION_KEY` if the server requires a bearer token. Alternatively, place a single `IMGSEARCH_VISION_KEY=...` line in the ignored `.env` file, restrict it to your account with `chmod 600 .env` and append `--key-file .env` to each vision command. The file is only read when explicitly requested.
-
 `python -m imgsearch vision benchmark sample.rw2 sample.arw` tests the listed images in order. Repeat a path for warm runs. The report includes preparation and inference times, attempts and overall photos per minute, excluding the initial color check. No benchmark observations are saved. The command stops on the first image that fails validation twice.
 
 Use a trusted local server. The client accepts loopback HTTP only, ignores environment proxies and refuses redirects. The server controls its own logging and network behavior.
@@ -39,19 +115,23 @@ Successful results go to `~/Library/Application Support/ImgSearch/vision.sqlite3
 
 ## Run a read-only pilot
 
-Use a folder of selected photos. Only the recognition server needs to be running. From the repository root with your environment activated, run the following commands.
+Use the URL and model you verified in step 3. Replace the example folder with a small folder of your own photos. This reads the photos and saves results to local SQLite without writing photo metadata.
 
 ```bash
-export IMGSEARCH_VISION_URL=http://127.0.0.1:8000/v1
-export IMGSEARCH_VISION_MODEL=Qwen4-35B-A3B-oQ4h-mtp
-python -m imgsearch vision index "/Volumes/Photos/Pilot" --limit 50 --key-file .env
+python -m imgsearch vision index "/Volumes/Photos/Pilot" --limit 5
 python -m imgsearch vision runs
+```
+
+Find the new run ID in the output. Use it in place of `1` below. Review and search work offline.
+
+```bash
 python -m imgsearch vision review --run 1 --output pilot.html
+python -m imgsearch vision search --run 1 "bridge"
 ```
 
 Add `--compact` to `vision index` for 640-pixel full-frame previews, short captions and bilingual keywords. This mode omits detailed subject and relationship analysis. It checks that keywords include both Latin and Chinese characters, but terms may still need translation or correction. Compact and standard runs use separate cache entries. oMLX memory rejections during image analysis retry after 25 and 60 seconds, then pause if memory is still unavailable.
 
-Replace 1 with the reported run number. Review shows failures first, then results with warning signs (validation retries, speculative captions or missing English/Chinese coverage), then remaining results with a nonempty uncertainty list. These checks cannot detect every factual mistake. Standalone notes about unknown locations, times of day, building names and generic plant or bird species are kept in debug. Specific guesses, other uncertainties and accuracy warnings remain flagged. Filtering only affects the HTML report. Search, stored observations and publication selection still use the full run.
+Review shows failures first, then results with warning signs (validation retries, speculative captions or missing English/Chinese coverage), then remaining results with a nonempty uncertainty list. These checks cannot detect every factual mistake. Standalone notes about unknown locations, times of day, building names and generic plant or bird species are kept in debug. Specific guesses, other uncertainties and accuracy warnings remain flagged. Filtering only affects the HTML report. Search, stored observations and publication selection still use the full run.
 
 Use `--debug` for every processed item, including cached results, with expandable full JSON for successful results. Use `--failed-only` for failures alone. Keep reports private because they embed thumbnails and captions. Choose a new filename for each export. Review works with the server stopped. Connect the source drive to generate thumbnails.
 
@@ -69,8 +149,8 @@ python -m imgsearch vision review --run 1 --debug --output pilot-all.html
 Standard mode keeps the whole frame up to 1280 pixels and asks for structured subjects, relationships, bilingual visual keywords and separate related search phrases. Search runs locally on SQLite with the model offline. After changing folders, index again to refresh paths. Matching observations can be reused independently of their folder labels.
 
 ```bash
-python -m imgsearch vision index "/Volumes/Photos/" --context-root "/Volumes/Photos/" --key-file .env --concurrency 8
-python -m imgsearch vision search --run 1 "Yunnan" --also "DJI"
+python -m imgsearch vision index "/Volumes/Photos/" --context-root "/Volumes/Photos/" --concurrency 8
+python -m imgsearch vision search --run 1 "bridge" --also "water"
 python -m imgsearch vision search --run 1 "river"
 python -m imgsearch vision search --run 1 "river" --no-folders
 python -m imgsearch vision search --run 1 "river" --visual-only
@@ -129,12 +209,11 @@ Add `--existing-keyword "樱花" --existing-description "red coat"` to check kno
 
 JSON reports field-specific mdfind matches and disappearance after undo. Each search phase waits up to the timeout plus any in-flight query. Exit codes are 0 for success, 1 for failure and 2 for pending indexing. A pending search cannot confirm removal. Finder and Spotlight window behavior still needs manual verification.
 
-## Setup (on the Mac)
+## MobileCLIP setup
+
+Complete step 1 above. MobileCLIP does not require `.env` or a vision server. Its first run may download model weights.
 
 ```bash
-cd imgsearch
-python3 -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
 python -m imgsearch selftest          # loads the model, runs the GPU self-test, prints diagnostics
 ```
 
