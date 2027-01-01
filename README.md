@@ -184,7 +184,7 @@ python -m imgsearch vision review --run 1 --debug --output pilot-all.html
 
 - The scan includes nested folders and skips hidden files, symlinks and recognized photo-library bundles. The limit selects the first N files in scan order. Omit it for the whole folder. Use a representative pilot folder before scaling up.
 - Results commit after each image. Ctrl-C pauses the pass. Rerun the same command to start a new run that reuses matching batch results. Each file is hashed again to detect changes. On macOS, a matching version 2 photo record takes priority even when SQLite holds a different result. Earlier run observations remain intact. If the attribute is missing, invalid or incompatible, the indexer checks SQLite. Only a miss in both places triggers model discovery and the color check, unless you set `--offline`. After a server outage, successful responses from other active workers are saved before the run pauses. Cache keys include content, endpoint, model ID, revision, prompt, processing version and reasoning setting. Change `--revision` when replacing weights under the same ID. Single-image experiments are stored separately.
-- The counter reports new inferences per minute and an ETA based on all files processed. A mostly cached start can underestimate the remaining time. An unreadable image or two invalid answers produce a failed item and the scan continues. Exit 2 means partial results. Connection errors during inference retry after 5 and 20 seconds, then stop. Restart the server and rerun to resume.
+- The counter estimates new photos per minute from successful recognitions and time spent with requests in flight. Cached and restored photos advance progress without contributing samples. ETA shows `--` until the first fresh success and assumes remaining photos need recognition, so later cache hits can shorten the estimate. An unreadable image or two invalid answers produce a failed item and the scan continues. Exit 2 means partial results. Connection errors during inference retry after 5 and 20 seconds, then stop. Restart the server and rerun to resume.
 - On macOS the batch uses `caffeinate -i` during processing unless you pass `--allow-sleep`. Keep the Mac powered and the lid open. This does not prevent manual sleep, restart or a disconnected drive.
 
 ## Standard recognition with folder context
@@ -245,6 +245,8 @@ python -m imgsearch vision cache "/Volumes/Photos/Pilot"
 Stop indexing and publication and keep the drive connected. Review the preview, then repeat `vision cache` with `--confirm TOKEN` to recheck and remove eligible entries. This removes their review and search history. It leaves photos and undo plans untouched. Keep backups, especially before undo or transferring photos to storage that may strip extended attributes.
 
 ## Clear all batch recognition for a folder, including unpublished results
+
+Both `vision clear` and `vision cache` print a separate success message to stderr after the JSON report on stdout. A successful preview leaves the cache unchanged.
 
 Stop indexing first. Preview the scope with the existing folder path. This reads the vision database without changing it.
 

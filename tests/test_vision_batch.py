@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 
 from imgsearch import vision, vision_batch as batch, vision_review
+from imgsearch.vision import ask as real_ask
 
 
 @pytest.fixture
@@ -877,3 +878,122 @@ def test_disconnect_during_cleanup_rolls_back(publication, opts, monkeypatch):
         vision_clear.clear(opts.database, opts.folder, preview["confirm"], verified_only=True)
     assert db.execute("SELECT count(*) FROM vision_results").fetchone()[0] == 1
     assert db.execute("SELECT count(*) FROM vision_items").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("failure,delays", [
+    (b'  {"type":"error","error":{"omlx_code":"prefill_memory_aborted"}}', [25, 60]),
+    (b'{"error":{"omlx_code":"decode_memory_exceeded"}}', [25, 60]),
+    (b'{"choices":[]}', [5, 20]),
+    (b'not-json', [5, 20]),
+])
+def test_keepalive_recovery(opts, monkeypatch, failure, delays):
+    waits = []
+    monkeypatch.setattr(batch.time, "sleep", waits.append)
+
+    def handle(request):
+        if len(waits) < 2:
+            return httpx.Response(200, content=failure)
+        return httpx.Response(200, json={"choices": [{"message": {"content": answer()}}]})
+
+    monkeypatch.setattr(vision, "ask", real_ask)
+    with httpx.Client(base_url=vision.DEFAULT_URL, transport=httpx.MockTransport(handle)) as client:
+        assert batch.index(client, opts)["ok"] == 1
+    assert waits == delays
+    assert batch.index(None, opts)["cached"] == 1
+
+
+def test_keepalive_outage_pauses_and_resumes(opts, monkeypatch, capsys):
+    waits = []
+    monkeypatch.setattr(batch.time, "sleep", waits.append)
+    with monkeypatch.context() as patch:
+        patch.setattr(vision, "ask", real_ask)
+
+        def handle(request):
+            return httpx.Response(200, json={"error": {"omlx_code": "prefill_memory_aborted",
+                                                        "message": "private detail"}})
+
+        with httpx.Client(base_url=vision.DEFAULT_URL, transport=httpx.MockTransport(handle)) as client:
+            with pytest.raises(vision.ServerReplyError, match="memory limit"):
+                batch.index(client, opts)
+    assert waits == [25, 60]
+    assert "private detail" not in capsys.readouterr().err
+    with sqlite3.connect(opts.database) as db:
+        assert db.execute("SELECT state FROM vision_runs").fetchone() == ("paused",)
+        assert db.execute("SELECT count(*) FROM vision_results").fetchone() == (0,)
+    assert batch.index(None, opts)["ok"] == 1
+
+
+def test_bad_reply_isolated_and_startup_retries(opts, monkeypatch):
+    Image.new("RGB", (36, 48), "white").save(opts.folder / "second.png")
+    waits = []
+    monkeypatch.setattr(batch.time, "sleep", waits.append)
+
+    def connect():
+        if not waits:
+            raise vision.ServerReplyError(memory=True)
+        return object()
+
+    replies = iter([False, False, False, True])
+
+    def send(*args):
+        if not next(replies):
+            raise vision.InvalidReply("Missing chat completion")
+        return answer()
+
+    monkeypatch.setattr(vision, "ask", send)
+    result = batch.index(None, opts, connect=connect)
+    assert waits == [25, 5, 20]
+    assert (result["failed"], result["ok"], result["state"]) == (1, 1, "partial")
+
+
+def test_eta_excludes_cached_time_and_count(opts, monkeypatch, capsys):
+    assert batch.index(None, opts)["ok"] == 1
+    capsys.readouterr()
+    for name, color in [("second", "blue"), ("third", "red"), ("z", "green")]:
+        Image.new("RGB", (36, 48), color).save(opts.folder / f"{name}.jpg")
+    now = 0
+    original = batch.fingerprint
+
+    def fingerprint(root, relative, profile):
+        nonlocal now
+        if relative.name in ("first.jpg", "third.jpg"):
+            now += 90
+        return original(root, relative, profile)
+
+    def ask(*args):
+        nonlocal now
+        now += 30
+        return answer()
+
+    monkeypatch.setattr(batch, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setattr(batch, "fingerprint", fingerprint)
+    monkeypatch.setattr(vision, "ask", ask)
+    assert batch.index(None, opts)["seconds"] == 240
+    output = capsys.readouterr().err
+    assert "[1/4] cached  0.00 new/min  ETA --" in output
+    assert "[2/4] ok  2.00 new/min  ETA 1.0 min" in output
+    assert "[3/4] cached  2.00 new/min  ETA 0.5 min" in output
+    assert "[4/4] ok  2.00 new/min  ETA 0.0 min" in output
+
+
+def test_cache_success_output(opts, capsys):
+    from imgsearch.vision_clear import run_clear
+
+    batch.index(None, opts)
+    capsys.readouterr()
+    opts.operation, opts.confirm = "clear", None
+    assert run_clear(opts) == 0
+    out, err = capsys.readouterr()
+    preview = json.loads(out)
+    assert preview["preview"] and err == "Success! Preview only. No cache entries were deleted.\n"
+
+    opts.confirm = "invalid"
+    assert run_clear(opts) == 1
+    out, err = capsys.readouterr()
+    assert not out and "Cache error" in err and "Success" not in err
+
+    opts.confirm = preview["confirm"]
+    assert run_clear(opts) == 0
+    out, err = capsys.readouterr()
+    assert not json.loads(out)["preview"]
+    assert err == "Success! Cache cleanup complete. Removed 1 cache entry.\n"

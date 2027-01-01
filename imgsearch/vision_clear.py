@@ -86,8 +86,14 @@ def clear(database, folder, confirm=None, *, verified_only=False):
 
 def run_clear(args):
     try:
-        print(json.dumps(clear(args.database, args.folder, args.confirm,
-                               verified_only=args.operation == "cache"), ensure_ascii=False))
+        report = clear(args.database, args.folder, args.confirm, verified_only=args.operation == "cache")
+        print(json.dumps(report, ensure_ascii=False), flush=True)
+        if report["preview"]:
+            print("Success! Preview only. No cache entries were deleted.", file=sys.stderr)
+        else:
+            count = report["cache_entries_to_remove"]
+            noun = "entry" if count == 1 else "entries"
+            print(f"Success! Cache cleanup complete. Removed {count} cache {noun}.", file=sys.stderr)
         return 0
     except (OSError, RuntimeError, sqlite3.Error, ValueError) as exc:
         print(f"Cache error: {exc}", file=sys.stderr)

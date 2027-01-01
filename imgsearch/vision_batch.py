@@ -84,27 +84,46 @@ def fingerprint(root, relative, profile):
     return sha, key
 
 
-def recognize(client, args, path, sha, parallel):
+def request_with_retry(request, parallel=False):
     import httpx
     for retry in range(3):
         try:
-            result = vision.analyze(client, args.model, path, reasoning=args.reasoning,
-                                    expected_sha=sha, compact=getattr(args, "compact", False))
-            break
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            return request()
+        except (httpx.RequestError, httpx.HTTPStatusError, vision.ServerReplyError, vision.InvalidReply) as exc:
+            memory = False
             if isinstance(exc, httpx.HTTPStatusError):
                 code = exc.response.status_code
-                if code < 500 and code not in (408, 429) and not vision.memory_rejection(exc.response):
+                memory = vision.memory_rejection(exc.response)
+                if code < 500 and code not in (408, 429) and not memory:
                     raise
-                if parallel and vision.memory_rejection(exc.response):
-                    # Drain all active work before trying the rejected request alone.
-                    return None
+                reason = f"HTTP {code}"
+            elif isinstance(exc, vision.ServerReplyError):
+                memory = exc.memory
+                reason = str(exc)
+            elif isinstance(exc, vision.InvalidReply):
+                reason = str(exc)
+            else:
+                reason = type(exc).__name__
+            if memory and parallel:
+                # Drain all active work before trying the rejected request alone.
+                return None
             if retry == 2:
                 raise
-            memory = isinstance(exc, httpx.HTTPStatusError) and vision.memory_rejection(exc.response)
+            if memory:
+                reason = "oMLX memory limit reached"
             delay = (25, 60)[retry] if memory else (5, 20)[retry]
-            print(f"Vision request interrupted. Retrying in {delay}s.", file=sys.stderr, flush=True)
+            print(f"{reason}. Retrying in {delay}s.", file=sys.stderr, flush=True)
             time.sleep(delay)
+
+
+def recognize(client, args, path, sha, parallel):
+    def analyze():
+        return vision.analyze(client, args.model, path, reasoning=args.reasoning,
+                              expected_sha=sha, compact=getattr(args, "compact", False))
+
+    result = request_with_retry(analyze, parallel)
+    if result is None:
+        return None
     if path.resolve(strict=True) != path or digest(path) != sha:
         raise ValueError("Source changed during analysis")
     return result
@@ -132,7 +151,27 @@ def save_result(db, key, sha, result):
     return variant
 
 
-def jobs(db, client, args, root, paths, profile, workers, connect=None):
+class RecognitionClock:
+    """Count overlapping requests once, excluding cache-only stretches."""
+
+    def __init__(self):
+        self.total = 0.0
+        self.started = None
+
+    def start(self):
+        self.started = time.monotonic()
+
+    def seconds(self):
+        if self.started is None:
+            return self.total
+        return self.total + (time.monotonic() - self.started)
+
+    def stop(self):
+        self.total = self.seconds()
+        self.started = None
+
+
+def jobs(db, client, args, root, paths, profile, workers, clock, connect=None):
     """Workers share the HTTP pool. Only the coordinator reads and writes SQLite."""
     import httpx
     from . import decode
@@ -192,20 +231,24 @@ def jobs(db, client, args, root, paths, profile, workers, connect=None):
                     continue
                 # Contact the server only on the first cache miss, on the coordinator.
                 if connect is not None:
-                    client = connect()
+                    client = request_with_retry(connect)
                     connect = None
+                if not active:
+                    clock.start()
                 future = pool.submit(recognize, client, args, root / relative, sha, workers > 1)
                 active[future] = sha, key
                 by_key[key] = group
             if not active:
                 continue
             done, _ = wait(active, return_when=FIRST_COMPLETED)
+            if len(done) == len(active):
+                clock.stop()
             for future in done:
                 sha, key = active.pop(future)
                 group = by_key.pop(key)
                 try:
                     result = future.result()
-                except httpx.HTTPError as exc:
+                except (httpx.HTTPError, vision.ServerReplyError) as exc:
                     # Stop scheduling, but commit successful siblings before pausing.
                     outage = exc
                     continue
@@ -250,7 +293,8 @@ def index(client, args, *, connect=None):
         started = time.monotonic()
         state = "paused"
         try:
-            work = jobs(db, client, args, root, paths, profile, workers, connect)
+            clock = RecognitionClock()
+            work = jobs(db, client, args, root, paths, profile, workers, clock, connect)
             for completed, (number, relative, status, key, exc) in enumerate(work, 1):
                 error = None
                 if exc is not None:
@@ -262,8 +306,11 @@ def index(client, args, *, connect=None):
                                (run, number, str(relative), status, key, error))
                 counts[status] += 1
                 elapsed = max(.001, time.monotonic() - started)
-                rate = counts["ok"] * 60 / elapsed
-                eta = f"{(len(paths)-completed)*elapsed/completed/60:.1f} min"
+                rate = counts["ok"] * 60 / max(.001, clock.seconds())
+                remaining = len(paths) - completed
+                eta = "0.0 min" if not remaining else "--"
+                if rate and remaining:
+                    eta = f"{remaining / rate:.1f} min"
                 print(f"[{completed}/{len(paths)}] {status}  {rate:.2f} new/min  ETA {eta}  {relative}",
                       file=sys.stderr, flush=True)
             state = "partial" if counts["failed"] else "complete"
