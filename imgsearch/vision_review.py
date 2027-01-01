@@ -169,32 +169,43 @@ def export(db, args):
         out.write('</body></html>')
 
 
+SEARCH_FIELDS = {"all": ("visual", "folder", "related"), "no-folders": ("visual", "related"),
+                 "visual-only": ("visual",), "keywords": ("visual",)}
+
+
+def match_sources(groups, obs, terms, mode):
+    fields = {key: groups[key] for key in SEARCH_FIELDS[mode]}
+    hits = [find(fields, obs, q, captions=mode != "keywords") for q in terms]
+    return list(dict.fromkeys(source for hit in hits for source in hit)) if all(hits) else []
+
+
 def search(db, number, query, also=(), *, no_folders=False, visual_only=False):
     if not all(q.strip() for q in (query, *also)):
         raise ValueError("Enter a search phrase")
     run = read_run(db, number)
     root = Path(run["root"])
     parents = json.loads(run["settings"]).get("parents", [])
+    mode = "visual-only" if visual_only else "no-folders" if no_folders else "all"
     for item in items(db, number):
         if not item["observation"]:
             continue
         obs = json.loads(item["observation"])
         groups = vocabulary(obs, root, item["relative"], parents)
-        if no_folders or visual_only:
-            groups.pop("folder")
-        if visual_only:
-            groups.pop("related")
-        hits = [find(groups, obs, q) for q in (query, *also)]
-        if all(hits):
-            sources = list(dict.fromkeys(source for hit in hits for source in hit))
+        sources = match_sources(groups, obs, (query, *also), mode)
+        if sources:
             yield dict(number=item["number"], path=str(root / item["relative"]),
-                       matched=sources, terms=groups)
+                       matched=sources, terms={k: groups[k] for k in SEARCH_FIELDS[mode]})
 
 
 def review(args):
     try:
         with closing(sqlite3.connect(args.database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            if args.operation == "search":
+            if args.operation == "evaluate":
+                from .evaluation import evaluate
+                db.execute("BEGIN")
+                cases = json.loads(args.cases.read_text(encoding="utf-8"))
+                print(json.dumps(evaluate(db, args.run, cases, args.mode), ensure_ascii=False, indent=2))
+            elif args.operation == "search":
                 for hit in search(db, args.run, args.query, args.also,
                                   no_folders=args.no_folders, visual_only=args.visual_only):
                     print(json.dumps(hit, ensure_ascii=False))
@@ -216,6 +227,7 @@ def review(args):
 def register_review(commands, database):
     descriptions = {
         "runs": "List the 20 most recent recognition runs.",
+        "evaluate": "Measure bilingual retrieval against a private JSON judgment file offline.",
         "review": "Export flagged results to private HTML. Use --debug for all results.",
         "search": "Search saved captions, keywords, folder labels and related terms offline.",
     }
@@ -224,6 +236,9 @@ def register_review(commands, database):
         cmd.add_argument("--database", type=Path, default=database, help="SQLite file containing vision results")
         if name != "runs":
             cmd.add_argument("--run", type=int, required=True, help="recognition run ID from vision runs")
+        if name == "evaluate":
+            cmd.add_argument("--cases", type=Path, required=True, help="JSON with bilingual queries and expected review numbers")
+            cmd.add_argument("--mode", choices=tuple(SEARCH_FIELDS), default="all", help="search scope (default all)")
         if name == "search":
             cmd.add_argument("query", help="English or Chinese search phrase")
             cmd.add_argument("--also", action="append", default=[], help="require another phrase")

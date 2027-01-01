@@ -227,7 +227,7 @@ def remove_tags(backend: XattrBackend, path: str, names: list[str]) -> list[str]
 
 # ----------------------------------------------------------------------------- self-test
 def selftest(backend: XattrBackend, directory: str) -> dict:
-    """Round-trip check on a scratch file in `directory` (the library's .imgsearch folder).
+    """Round-trip check on a scratch file in the library directory.
 
     Verifies the three things that matter before touching real photos: our plist is read back
     identically, an existing coloured tag survives an add, and removing our tag restores the original.

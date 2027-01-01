@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
-import sys
 from pathlib import Path
 
 # --- Model -----------------------------------------------------------------
 MODEL_NAME = "MobileCLIP2-L-14"
 PRETRAINED = "dfndr2b"
+PROGRAM = Path(__file__).resolve().parents[1]
+DATA = PROGRAM / ".imgsearch"
+VISION_URL = "http://127.0.0.1:8000/v1"
+VISION_MODEL = "Qwen4-35B-A3B-oQ4h-mtp"
+
+
+def vision_defaults():
+    path = DATA / "model.json"
+    try:
+        settings = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        settings = {}
+    if not isinstance(settings, dict) or any(
+            name not in ("url", "model") or not isinstance(value, str) or not value.strip()
+            for name, value in settings.items()):
+        raise ValueError(f"Expected url and model strings in {path}")
+    return (os.getenv("IMGSEARCH_VISION_URL", settings.get("url", VISION_URL)),
+            os.getenv("IMGSEARCH_VISION_MODEL", settings.get("model", VISION_MODEL)))
 
 # --- Files -----------------------------------------------------------------
 # Allow-list: stills only. Videos are deliberately absent.
@@ -45,11 +64,20 @@ BATCH_SIZE = 64
 MIN_EXPECTED_IPS_ON_GPU = 8.0         # images/sec; below this we warn that the GPU may not be in use
 
 
+def index_dir(root: Path) -> Path:
+    root = Path(root).resolve(strict=True)
+    legacy = root / INDEX_DIRNAME
+    # Keep old tag journals attached to their existing library.
+    if (legacy / INDEX_FILENAME).is_file():
+        return legacy
+    info = root.stat()
+    identity = [str(root), info.st_ino, getattr(info, "st_birthtime_ns", None)]
+    return DATA / "libraries" / hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
 def default_cache_dir() -> Path:
-    """Thumbnail cache location (internal disk, not the external drive)."""
+    """Private thumbnail cache beside the program."""
     override = os.environ.get("IMGSEARCH_CACHE")
     if override:
         return Path(override).expanduser()
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "ImgSearch" / "thumbs"
-    return Path.home() / ".cache" / "imgsearch" / "thumbs"
+    return DATA / "thumbs"

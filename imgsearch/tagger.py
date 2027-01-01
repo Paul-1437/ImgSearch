@@ -119,7 +119,7 @@ class Selection:
 def select(index: SearchIndex, tags: list[TagDef], vecs: np.ndarray, params: Params) -> Selection:
     n, v = len(index), len(tags)
     if n == 0:
-        raise ValueError("the index is empty; run `imgsearch index` first")
+        raise ValueError("the index is empty; run `imgsearch clip-index` first")
     thr = np.array([t.min_score if t.min_score is not None else params.min_score for t in tags], np.float32)
 
     s1, s2 = np.zeros(v, np.float64), np.zeros(v, np.float64)           # pass 1: per-tag mean / std
@@ -260,7 +260,7 @@ class ApplyResult:
         if self.already_present:
             bits.append(f"{self.already_present} already had the tag (left untouched)")
         if self.stale:
-            bits.append(f"{len(self.stale)} skipped: changed since indexing (re-run `index`)")
+            bits.append(f"{len(self.stale)} skipped: changed since indexing (re-run `clip-index`)")
         if self.missing:
             bits.append(f"{len(self.missing)} missing (drive unmounted or file moved?)")
         if self.failed:
@@ -358,7 +358,7 @@ class UndoResult:
             s += f"; {self.already_gone} entries were already gone"
         if self.missing:
             s += (f"; {len(self.missing)} files not found at their recorded path (moved or drive issue?) "
-                  f"- kept in the manifest; re-run `index` then undo again")
+                  f"- kept in the manifest; re-run `clip-index` then undo again")
         if self.failed:
             s += f"; {len(self.failed)} failed (kept in the manifest, retry later)"
         return s

@@ -101,7 +101,7 @@ def test_untrusted_index_cannot_escape_folder(api, tmp_path):
     backend, client, library = api
     secret = tmp_path / "secret.jpg"
     secret.write_bytes(b"top secret")
-    db_path = library / ".imgsearch" / "index.sqlite"
+    db_path = backend.db.path
     con = sqlite3.connect(db_path)
     con.execute("UPDATE images SET rel_path=? WHERE id=1", ("../secret.jpg",))
     con.execute("UPDATE images SET rel_path=? WHERE id=2", (str(secret),))

@@ -4,8 +4,8 @@ from imgsearch.cli import main
 
 
 GROUPS = {
-    "vision": "status check analyze benchmark index runs review search clear",
-    "metadata": "preview apply verify undo selftest",
+    "vision": "status check analyze benchmark index runs review search evaluate cache clear",
+    "metadata": "inspect scan preview export apply verify undo selftest",
     "tags": "preview apply status undo selftest",
 }
 
@@ -21,7 +21,7 @@ def test_help_for_every_command(flag, capsys):
         return output
 
     root = show()
-    for name in ("serve", "index", "search", "selftest"):
+    for name in ("serve", "index", "clip-index", "undo", "search", "selftest"):
         assert name in root
         show(name)
     for group, names in GROUPS.items():

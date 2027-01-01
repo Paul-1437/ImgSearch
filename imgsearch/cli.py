@@ -151,8 +151,9 @@ def _open_tag_db(path: Path, embedder=None):
     try:
         if embedder is None:
             return IndexDB.open_existing(path)
-        if not (Path(path) / ".imgsearch" / "index.sqlite").is_file():
-            raise FileNotFoundError(f"No index found in {path} (run `imgsearch index` first)")
+        from . import config
+        if not (config.index_dir(path) / config.INDEX_FILENAME).is_file():
+            raise FileNotFoundError(f"No index found in {path} (run `imgsearch clip-index` first)")
         return IndexDB(path, model_name=embedder.name, pretrained=embedder.pretrained, dim=embedder.dim)
     except (FileNotFoundError, ModelMismatch) as e:
         print(f"INDEX ERROR: {e}", file=sys.stderr)
@@ -201,7 +202,7 @@ def cmd_tags_selftest(args) -> int:
     if db is None:
         return 1
     try:
-        result = ft.selftest(backend, str(db.dir))
+        result = ft.selftest(backend, str(db.root))
     finally:
         db.close()
     print(json.dumps(result, indent=2))
@@ -361,7 +362,9 @@ def main(argv: list[str] | None = None) -> int:
     _add_model_args(s)
     s.set_defaults(fn=cmd_serve)
 
-    i = _command(sub, "index", "build or resume a MobileCLIP folder index")
+    from .workflow import register
+    register(sub)
+    i = _command(sub, "clip-index", "build or resume a MobileCLIP folder index")
     i.add_argument("path", type=Path, help="photo library directory")
     i.add_argument("--reset", action="store_true", help="discard the existing index first")
     _add_model_args(i)
@@ -420,6 +423,16 @@ def main(argv: list[str] | None = None) -> int:
         "\n\nAppend -h or --help to any command for options.\n"
         "Example  python -m imgsearch vision search -h")
     args = ap.parse_args(argv)
+    if hasattr(args, "url"):
+        from . import config
+        try:
+            url, model = config.vision_defaults()
+        except (OSError, ValueError) as exc:
+            ap.error(f"Cannot read model configuration: {exc}")
+        if args.url is None:
+            args.url = url
+        if getattr(args, "model", None) is None:
+            args.model = model
     return args.fn(args)
 
 

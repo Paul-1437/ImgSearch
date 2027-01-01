@@ -101,9 +101,11 @@ class MobileCLIPEmbedder:
         import open_clip
         from timm.utils import reparameterize_model
 
-        model, _, preprocess = open_clip.create_model_and_transforms(model_name, pretrained=pretrained)
+        config.DATA.mkdir(mode=0o700, exist_ok=True)
+        model, _, preprocess = open_clip.create_model_and_transforms(
+            model_name, pretrained=pretrained, cache_dir=str(config.DATA / "models"))
         model = reparameterize_model(model.eval())
-        self.tokenizer = open_clip.get_tokenizer(model_name)
+        self.tokenizer = open_clip.get_tokenizer(model_name, cache_dir=str(config.DATA / "models"))
         self.model = model.to(device=device, dtype=self.dtype).eval()
 
         self._read_preprocess(preprocess)

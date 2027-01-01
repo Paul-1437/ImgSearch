@@ -144,7 +144,7 @@ def test_replaced_source(publication, opts):
 
 def test_recover_after_write(publication, monkeypatch):
     pub, db, attrs, name = publication
-    plan = pub.preview(db, attrs, 1)["plan"]
+    plan = pub.preview(db, attrs, 1, with_record=False)["plan"]
     actual = attrs.set
 
     def interrupted(*args):
@@ -468,10 +468,412 @@ def test_background_uncertainty_is_still_in_debug(opts):
 def test_folder_overlap_in_publication_is_opt_in(publication):
     pub, db, attrs, name = publication
     obs = dict(json.loads(answer()), related=["shore"])
-    db.execute("UPDATE vision_runs SET settings=?", (json.dumps(dict(parents=["shore", "Chicago"])),))
+    db.execute("UPDATE vision_runs SET settings=?", (json.dumps(dict(model="local", parents=["shore", "Chicago"])),))
     db.execute("UPDATE vision_results SET observation=?", (json.dumps(obs),))
     change = pub.preview(db, attrs, 1, include_related=True)["changes"][0]
     assert change["sources"]["folder"] == []
     assert change["sources"]["related"] == ["shore"]
     assert "Chicago" not in change["add"]
     assert pub.preview(db, attrs, 1)["changes"][0]["add"] == obs["keywords"]
+
+
+def test_photo_metadata(publication, monkeypatch, opts):
+    pub, db, attrs, name = publication
+    monkeypatch.setattr(pub, "spotlight_info", lambda path: {})
+    plan = pub.preview(db, attrs, 1, with_description=True, with_record=True)["plan"]
+    assert not attrs.writes
+    assert not pub.execute(db, attrs, plan, "apply")["conflicts"]
+    path = opts.folder / "first.jpg"
+    seen = pub.inspect_photo(attrs, path)
+    assert seen["description"].endswith("红色") and seen["image_matches"]
+    assert seen["recognition"]["version"] == 2
+    assert seen["recognition"]["observation"] == json.loads(answer())
+    assert not {"parents", "endpoint", "root", "relative"} & seen["recognition"].keys()
+    assert seen["recognition"]["added_keywords"] == seen["keywords"]
+    assert not pub.execute(db, attrs, plan, "undo")["conflicts"]
+    assert all(attrs.get(name, field) is None for field in (pub.FIELD, pub.DESCRIPTION, pub.RECORD))
+
+
+def test_protect_descriptions(publication, monkeypatch):
+    pub, db, attrs, name = publication
+    monkeypatch.setattr(pub, "spotlight_info", lambda path: {"kMDItemDescription": "existing"})
+    assert pub.preview(db, attrs, 1, with_description=True)["skipped"]
+    monkeypatch.setattr(pub, "spotlight_info", lambda path: {})
+    attrs.set(name, pub.DESCRIPTION, b"existing")
+    assert pub.preview(db, attrs, 1, with_description=True)["skipped"]
+    attrs.set(name, pub.RECORD, b"existing")
+    assert pub.preview(db, attrs, 1)["skipped"]
+    plan = pub.preview(db, attrs, 1, with_record=False)["plan"]
+    assert not pub.execute(db, attrs, plan, "apply")["conflicts"]
+    assert attrs.get(name, pub.DESCRIPTION) == attrs.get(name, pub.RECORD) == b"existing"
+
+
+@pytest.mark.parametrize("resume", ["apply", "undo"])
+def test_partial_photo_metadata(publication, monkeypatch, resume):
+    pub, db, attrs, name = publication
+    monkeypatch.setattr(pub, "spotlight_info", lambda path: {})
+    plan = pub.preview(db, attrs, 1, with_description=True, with_record=True)["plan"]
+    actual = attrs.set
+
+    def stop(*args):
+        actual(*args)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(attrs, "set", stop)
+    with pytest.raises(KeyboardInterrupt):
+        pub.execute(db, attrs, plan, "apply")
+    monkeypatch.setattr(attrs, "set", actual)
+    assert pub.execute(db, attrs, plan, "verify")["conflicts"]
+    assert not pub.execute(db, attrs, plan, resume)["conflicts"]
+    if resume == "apply":
+        attrs.set(name, pub.DESCRIPTION, b"user edit")
+        assert pub.execute(db, attrs, plan, "undo")["conflicts"]
+        assert attrs.get(name, pub.RECORD) and attrs.get(name, pub.FIELD)
+    else:
+        assert attrs.get(name, pub.FIELD) is None
+
+
+def publish_record(publication, monkeypatch):
+    pub, db, attrs, name = publication
+    plan = pub.preview(db, attrs, 1)["plan"]
+    assert pub.execute(db, attrs, plan, "apply")["results"][0]["state"] == "applied"
+    monkeypatch.setattr(batch.photo_record, "reader", lambda: attrs)
+    return attrs, name
+
+
+def test_restore_without_database_or_model(publication, opts, monkeypatch, capsys):
+    from imgsearch.cli import main
+    pub, original, _, _ = publication
+    attrs, name = publish_record(publication, monkeypatch)
+    # Rebuild in a new folder without any dependence on the old path.
+    new_root = opts.folder.parent / "NewLibrary"
+    new_root.mkdir()
+    raw = attrs.get(name, pub.RECORD)
+    moved = (opts.folder / "first.jpg").rename(new_root / "moved.jpg")
+    attrs.set(str(moved), pub.RECORD, raw)
+    restored = opts.folder.parent / "empty.sqlite"
+    restored.touch()
+    monkeypatch.setattr(httpx, "Client", lambda **kw: pytest.fail("Unexpected HTTP client"))
+    monkeypatch.setattr(vision, "analyze", lambda *a, **kw: pytest.fail("Unexpected inference"))
+    args = ["vision", "index", str(new_root), "--database", str(restored), "--model", opts.model,
+            "--url", opts.url, "--key-file", "missing.env", "--concurrency", "8", "--allow-sleep"]
+    assert main(args + ["--offline"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["restored"] == 1 and result["cached"] == result["ok"] == result["failed"] == 0
+    assert result["color_check"] == "skipped"
+    with sqlite3.connect(restored) as db:
+        query = "SELECT * FROM vision_results"
+        assert db.execute(query).fetchall() == [tuple(r) for r in original.execute(query)]
+        assert next(vision_review.search(db, 1, "红色"))["path"] == str(moved)
+        assert list(vision_review.search(db, 1, "NewLibrary"))
+        assert not list(vision_review.search(db, 1, "NewLibrary", no_folders=True))
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["restored"] == 1
+
+
+@pytest.mark.parametrize("problem", ["missing", "v1", "bad_json", "checksum", "bad_observation",
+                                     "oversized", "image", "revision", "compact", "model"])
+def test_offline_miss_never_runs_inference(publication, opts, monkeypatch, problem):
+    pub, _, _, _ = publication
+    attrs, name = publish_record(publication, monkeypatch)
+    raw = attrs.get(name, pub.RECORD)
+    if problem == "missing":
+        attrs.remove(name, pub.RECORD)
+    elif problem == "image":
+        (opts.folder / "first.jpg").write_bytes(b"edited")
+    elif problem in {"revision", "model", "compact"}:
+        setattr(opts, problem, True if problem == "compact" else "different")
+    else:
+        record = json.loads(raw)
+        record["observation"]["caption"] = 42
+        if problem == "bad_observation":
+            record.pop("checksum")
+            record["checksum"] = batch.hashlib.sha256(batch.photo_record.encode(record)).hexdigest()
+        corrupt = {"v1": b'{"version":1}', "bad_json": b"{", "oversized": b"x" * 65537}
+        attrs.set(name, pub.RECORD, corrupt.get(problem, json.dumps(record).encode()))
+    opts.database = opts.folder.parent / "blank.sqlite"
+    opts.offline = True
+    report = batch.index(None, opts, connect=lambda: pytest.fail("Unexpected model connection"))
+    assert report["state"] == "partial" and report["failed"] == 1
+    with sqlite3.connect(opts.database) as db:
+        assert db.execute("SELECT COUNT(*) FROM vision_results").fetchone()[0] == 0
+
+
+def test_automatic_recovery_mixed_folder(publication, opts, monkeypatch):
+    publish_record(publication, monkeypatch)
+    opts.database = opts.folder.parent / "other.sqlite"
+    opts.concurrency = 8
+    Image.new("RGB", (64, 64), "blue").save(opts.folder / "second.jpg")
+    connections = []
+    report = batch.index(None, opts, connect=lambda: connections.append(True))
+    assert report["restored"] == report["ok"] == len(connections) == 1
+    assert report["state"] == "complete"
+
+
+def test_offline_partial_and_legacy_inspection(publication, opts, monkeypatch):
+    pub, _, _, _ = publication
+    attrs, name = publish_record(publication, monkeypatch)
+    opts.database = opts.folder.parent / "other.sqlite"
+    opts.offline = True
+    Image.new("RGB", (64, 64), "blue").save(opts.folder / "second.jpg")
+    report = batch.index(None, opts, connect=lambda: pytest.fail("Unexpected connection"))
+    assert report["restored"] == report["failed"] == 1
+    assert report["state"] == "partial"
+    record = json.loads(attrs.get(name, pub.RECORD))
+    legacy = {k: record[k] for k in ("model", "sha256", "cache_key", "added_keywords")}
+    attrs.set(name, pub.RECORD, json.dumps(dict(legacy, version=1)).encode())
+    assert pub.inspect_photo(attrs, opts.folder / "first.jpg")["image_matches"]
+
+
+@pytest.mark.skipif(batch.sys.platform != "darwin", reason="Requires real macOS attributes")
+def test_real_photo_record_roundtrip(opts, monkeypatch):
+    """Only Spotlight's asynchronous importer is stubbed. Use a disposable JPEG."""
+    from imgsearch import publication as pub
+    from imgsearch.finder_tags import MacXattr
+
+    monkeypatch.setattr(pub, "spotlight_info", lambda path: {})
+    attrs = MacXattr()
+    path = opts.folder / "first.jpg"
+    sha = pub.digest(path)
+    first = batch.index(None, opts)
+    with sqlite3.connect(opts.database) as original:
+        plan = pub.preview(original, attrs, first["run"], with_record=True, with_description=True)["plan"]
+        assert not pub.execute(original, attrs, plan, "apply")["conflicts"]
+        moved = path.rename(opts.folder / "renamed.jpg")
+        try:
+            assert pub.inspect_photo(attrs, moved)["image_matches"]
+            opts.database = opts.folder.parent / "recovered.sqlite"
+            opts.offline = True
+            result = batch.index(None, opts, connect=lambda: pytest.fail("Unexpected model connection"))
+            assert result["restored"] == 1 and result["state"] == "complete"
+            with sqlite3.connect(opts.database) as recovered:
+                assert next(vision_review.search(recovered, 1, "红色"))["path"] == str(moved)
+        finally:
+            moved.rename(path)
+            assert not pub.execute(original, attrs, plan, "undo")["conflicts"]
+        assert pub.digest(path) == sha
+        assert all(attrs.get(str(path), field) is None for field in (pub.FIELD, pub.DESCRIPTION, pub.RECORD))
+
+@pytest.mark.parametrize("flags, expected", [([], True), (["--with-record"], True), (["--no-record"], False)])
+def test_cli_record_default(publication, opts, monkeypatch, capsys, flags, expected):
+    from imgsearch.cli import main
+    pub, db, attrs, name = publication
+    monkeypatch.setattr(pub, "MacXattr", lambda: attrs)
+    assert main(["metadata", "preview", "--run", "1", "--database", str(opts.database), *flags]) == 0
+    change = json.loads(capsys.readouterr().out)["changes"][0]
+    assert (change["recognition"] is not None) == expected
+    assert change["description"] is None and not attrs.writes
+
+
+def test_refresh_record_undo_and_conflicts(publication, monkeypatch):
+    from imgsearch import search_terms
+    pub, db, attrs, name = publication
+    first = pub.preview(db, attrs, 1)["plan"]
+    assert not pub.execute(db, attrs, first, "apply")["conflicts"]
+    fields = (pub.FIELD, pub.RECORD)
+    original = [attrs.get(name, field) for field in fields]
+    assert not pub.preview(db, attrs, 1, refresh_record=True)["changes"]
+    monkeypatch.setitem(search_terms.VISUAL_PAIRS, ("red color", "红色"), ("red",))
+    refresh = pub.preview(db, attrs, 1, refresh_record=True)
+    assert refresh["changes"][0]["add"] == ["red color"]
+    plan = refresh["plan"]
+    assert not pub.execute(db, attrs, plan, "apply")["conflicts"]
+    assert pub.photo_record.parse(attrs.get(name, pub.RECORD))["added_keywords"] == ["red", "红色", "red color"]
+    assert pub.execute(db, attrs, first, "undo")["conflicts"]
+    assert not pub.execute(db, attrs, plan, "undo")["conflicts"]
+    assert original == [attrs.get(name, field) for field in fields]
+    attrs.set(name, pub.FIELD, pub.plistlib.dumps(["red"]))
+    assert pub.preview(db, attrs, 1, refresh_record=True)["skipped"]
+    attrs.set(name, pub.FIELD, original[0])
+    attrs.set(name, pub.RECORD, b'{"version":1}')
+    assert pub.preview(db, attrs, 1, refresh_record=True)["skipped"]
+
+
+def test_attribute_precedence_preserves_history_and_duplicates(publication, opts, monkeypatch):
+    pub, db, attrs, name = publication
+    publish_record(publication, monkeypatch)
+    row = dict(next(vision_review.items(db, 1)))
+    row["observation"] = json.dumps(dict(json.loads(answer()), caption="New on photo"))
+    record = pub.photo_record.build(row, opts.model, ["red", "红色"])
+    attrs.set(name, pub.RECORD, pub.photo_record.encode(record))
+    other = opts.folder / "copy.jpg"
+    other.write_bytes((opts.folder / "first.jpg").read_bytes())
+    opts.offline = True
+    report = batch.index(None, opts, connect=lambda: pytest.fail("No connection"))
+    assert report["restored"] == report["cached"] == 1
+    assert not list(vision_review.search(db, 1, "New on photo"))
+    assert [r["path"] for r in vision_review.search(db, 2, "New on photo")] == [name]
+    assert pub.preview(db, attrs, 2, [2], refresh_record=True)["skipped"][0]["reason"] == "No new keywords"
+    attrs.set(name, pub.RECORD, b"corrupt")
+    assert batch.index(None, opts)["cached"] == 2
+
+
+def test_verified_cleanup_guards_shared_and_pending(publication, opts, monkeypatch):
+    from imgsearch import finder_tags, vision_clear
+    pub, db, attrs, name = publication
+    other = opts.folder / "unpublished.jpg"
+    other.write_bytes((opts.folder / "first.jpg").read_bytes())
+    batch.index(None, opts)
+    publish_record(publication, monkeypatch)
+    monkeypatch.setattr(finder_tags, "MacXattr", lambda: attrs)
+
+    def cache(token=None):
+        return vision_clear.clear(opts.database, opts.folder, token, verified_only=True)
+
+    preview = cache()
+    assert preview["states"] == {"pending": 1, "verified": 2}
+    assert preview["shared_entries_kept"] == 1 and preview["cache_entries_to_remove"] == 0
+    assert preview["preview"] and preview["confirm"]
+    raw = attrs.get(name, pub.FIELD)
+    attrs.remove(name, pub.FIELD)
+    assert cache()["states"]["published"] == 2
+    with pytest.raises(ValueError, match="Confirmation"):
+        cache(preview["confirm"])
+    attrs.set(name, pub.FIELD, raw)
+    other.rename(opts.folder / "moved.jpg")
+    assert cache()["states"]["unavailable"] == 1
+    with pytest.raises(ValueError, match="Confirmation"):
+        cache(preview["confirm"])
+    assert not cache(cache()["confirm"])["preview"]
+    assert db.execute("SELECT count(*) FROM vision_results").fetchone()[0] == 1
+    assert db.execute("SELECT relative FROM vision_items").fetchone()[0] == other.name
+    assert not pub.execute(db, attrs, 1, "undo")["conflicts"]
+
+
+@pytest.mark.parametrize("problem", ["edited", "malformed", "legacy", "other-profile", "link"])
+def test_cache_never_drops_unverified(publication, opts, monkeypatch, problem):
+    from imgsearch import finder_tags, vision_clear
+    pub, db, attrs, name = publication
+    publish_record(publication, monkeypatch)
+    monkeypatch.setattr(finder_tags, "MacXattr", lambda: attrs)
+    path = opts.folder / "first.jpg"
+    if problem == "edited":
+        path.write_bytes(b"edited")
+    elif problem == "malformed":
+        attrs.set(name, pub.RECORD, b"{}")
+    elif problem == "legacy":
+        attrs.set(name, pub.RECORD, b'{"version":1}')
+    elif problem == "link":
+        path.symlink_to(path.rename(opts.folder / "other.jpg"))
+    else:
+        row = next(vision_review.items(db, 1))
+        attrs.set(name, pub.RECORD, pub.photo_record.encode(pub.photo_record.build(row, "different", [])))
+    report = vision_clear.clear(opts.database, opts.folder, verified_only=True)
+    assert report["confirm"] is None and report["records"] == 0
+
+
+@pytest.mark.parametrize("resume", ["apply", "undo"])
+def test_manifest_resumes_interruption_without_cache(publication, opts, monkeypatch, resume):
+    pub, db, attrs, name = publication
+    folder = opts.folder.parent / "undo"
+    pub.preview(db, attrs, 1, journal=folder)
+    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='keyword_plans'").fetchone()
+    actual = attrs.set
+
+    def stop(*args):
+        actual(*args)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(attrs, "set", stop)
+    with pytest.raises(KeyboardInterrupt):
+        pub.execute(None, attrs, folder, "apply")
+    assert pub.execute(None, attrs, folder, "verify")["conflicts"]
+    monkeypatch.setattr(attrs, "set", actual)
+    assert not pub.execute(None, attrs, folder, resume)["conflicts"]
+    if resume == "apply":
+        assert attrs.get(name, pub.RECORD)
+        assert not pub.execute(None, attrs, folder, "undo")["conflicts"]
+    assert attrs.get(name, pub.FIELD) is None and attrs.get(name, pub.RECORD) is None
+
+
+def test_export_legacy_and_guard_manifest(publication, opts, monkeypatch, capsys):
+    from imgsearch.cli import main
+    pub, db, attrs, name = publication
+    publish_record(publication, monkeypatch)
+    folder = opts.folder.parent / "backup"
+    monkeypatch.setattr(pub, "MacXattr", lambda: attrs)
+    args = ["metadata", "export", "--plan", "1", "--database", str(opts.database), "--manifest", str(folder)]
+    assert main(args) == 0 and main(args) == 1
+    assert db.execute("SELECT state FROM keyword_changes").fetchone()[0] == "applied"
+    assert not pub.execute(None, attrs, folder, "verify")["conflicts"]
+    path = folder / "1.plist"
+    before = path.read_bytes()
+    data = pub.plistlib.loads(before)
+    data["original"] = b"changed"
+    path.write_bytes(pub.plistlib.dumps(data, fmt=pub.plistlib.FMT_BINARY))
+    with pytest.raises(ValueError, match="Damaged"):
+        pub.execute(None, attrs, folder, "undo")
+    path.write_bytes(before)
+    assert not pub.execute(None, attrs, folder, "undo")["conflicts"]
+    assert attrs.get(name, pub.FIELD) is None
+
+
+@pytest.mark.skipif(batch.sys.platform != "darwin", reason="Requires real macOS attributes")
+def test_standalone_cli_lifecycle(opts, monkeypatch, capsys):
+    from imgsearch.cli import main
+    from imgsearch import publication as pub
+    monkeypatch.setattr(pub, "spotlight", lambda path: [])
+    batch.index(None, opts)
+    photo = opts.folder / "first.jpg"
+    initial = pub.digest(photo)
+    database = ["--database", str(opts.database)]
+    assert main(["metadata", "preview", "--run", "1", *database]) == 0
+    plan = ["--plan", json.loads(capsys.readouterr().out)["plan"]]
+    assert main(["metadata", "apply", *plan, "--yes"]) == 0
+    capsys.readouterr()
+    cache = ["vision", "cache", str(opts.folder), *database]
+    assert main(cache) == 0
+    preview = json.loads(capsys.readouterr().out)
+    assert preview["cache_entries_to_remove"] == 1
+    assert main([*cache, "--confirm", preview["confirm"]]) == 0
+    with sqlite3.connect(opts.database) as db:
+        assert not db.execute("SELECT * FROM vision_results").fetchall()
+    monkeypatch.setattr(sqlite3, "connect", lambda *a, **kw: pytest.fail("Opened SQLite"))
+    monkeypatch.setattr(httpx, "Client", lambda *a, **kw: pytest.fail("Opened HTTP"))
+    moved = photo.rename(opts.folder / "moved.jpg")
+    assert main(["metadata", "scan", str(opts.folder)]) == 0
+    assert main(["metadata", "verify", *plan]) == 2
+    moved.rename(photo)
+    assert main(["metadata", "verify", *plan]) == 0
+    assert main(["metadata", "undo", *plan, "--yes"]) == 0
+    assert main(["metadata", "scan", str(opts.folder)]) == 2
+    assert pub.digest(photo) == initial
+
+
+def test_independent_refresh_journals_and_undo_order(publication, opts, monkeypatch):
+    from imgsearch import search_terms
+    pub, db, attrs, name = publication
+    first, second = (opts.folder.parent / f"plan-{n}" for n in (1, 2))
+    attrs.set(name, pub.FIELD, pub.plistlib.dumps(["personal"]))
+    pub.preview(db, attrs, 1, journal=first)
+    assert not pub.execute(None, attrs, first, "apply")["conflicts"]
+    original = attrs.get(name, pub.RECORD)
+    monkeypatch.setitem(search_terms.VISUAL_PAIRS, ("red color", "红色"), ("red",))
+    pub.preview(db, attrs, 1, journal=second, refresh_record=True)
+    assert not pub.execute(None, attrs, second, "apply")["conflicts"]
+    assert pub.execute(None, attrs, first, "undo")["conflicts"]
+    moved = second.rename(opts.folder.parent / "relocated")
+    assert not pub.execute(None, attrs, moved, "undo")["conflicts"]
+    assert attrs.get(name, pub.RECORD) == original
+    assert not pub.execute(None, attrs, first, "undo")["conflicts"]
+    assert pub.decode(attrs.get(name, pub.FIELD)) == ["personal"]
+
+
+def test_disconnect_during_cleanup_rolls_back(publication, opts, monkeypatch):
+    from imgsearch import finder_tags, photo_audit, vision_clear
+    pub, db, attrs, name = publication
+    publish_record(publication, monkeypatch)
+    monkeypatch.setattr(finder_tags, "MacXattr", lambda: attrs)
+    preview = vision_clear.clear(opts.database, opts.folder, verified_only=True)
+    check = photo_audit.audit
+
+    def disconnect(*args):
+        result = check(*args)
+        opts.folder.rename(opts.folder.parent / "offline")
+        return result
+
+    monkeypatch.setattr(photo_audit, "audit", disconnect)
+    with pytest.raises(FileNotFoundError):
+        vision_clear.clear(opts.database, opts.folder, preview["confirm"], verified_only=True)
+    assert db.execute("SELECT count(*) FROM vision_results").fetchone()[0] == 1
+    assert db.execute("SELECT count(*) FROM vision_items").fetchone()[0] == 1

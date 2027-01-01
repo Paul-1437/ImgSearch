@@ -10,7 +10,11 @@ from imgsearch import config  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def small_pool(monkeypatch):
+def small_pool(monkeypatch, tmp_path):
+    from imgsearch import vision_batch, workflow
+    monkeypatch.setattr(config, "DATA", tmp_path / ".program-data")
+    for module in (vision_batch, workflow):
+        monkeypatch.setattr(module, "DATABASE", config.DATA / "vision.sqlite3")
     monkeypatch.setattr(config, "DECODE_WORKERS", 2)
     monkeypatch.setattr(config, "BATCH_SIZE", 4)
     monkeypatch.setattr(config, "COMMIT_EVERY", 4)

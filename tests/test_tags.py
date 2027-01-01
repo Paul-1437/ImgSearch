@@ -387,7 +387,7 @@ def test_cli_preview_apply_status_undo(library, cache_dir, tmp_path, monkeypatch
     tag_opts = [str(library), "--vocab", str(vocab), "--min-score", "0.5", "--z-min", "0",
                 "--max-per-image", "3", *common]
 
-    assert main(["index", str(library), *common]) == 0
+    assert main(["clip-index", str(library), *common]) == 0
 
     assert main(["tags", "preview", *tag_opts, "--html", str(tmp_path / "p.html")]) == 0
     assert be.writes == 0 and (tmp_path / "p.html").is_file()    # a dry run writes nothing

@@ -1,4 +1,4 @@
-"""SQLite index. One file per library, stored inside the chosen directory."""
+"""SQLite index. One file per library under the program's private data directory."""
 
 from __future__ import annotations
 
@@ -68,9 +68,9 @@ class IndexDB:
     @classmethod
     def open_existing(cls, root: Path) -> "IndexDB":
         """Open an index without a model (for tag commands, status, undo). Never creates one."""
-        path = Path(root).resolve() / config.INDEX_DIRNAME / config.INDEX_FILENAME
+        path = config.index_dir(root) / config.INDEX_FILENAME
         if not path.is_file():
-            raise FileNotFoundError(f"No index found in {Path(root)} (run `imgsearch index` first)")
+            raise FileNotFoundError(f"No index found in {Path(root)} (run `imgsearch clip-index` first)")
         return cls(root, model_name=None, pretrained=None, dim=None)
 
     def __init__(self, root: Path, *, model_name: str | None, pretrained: str | None, dim: int | None,
@@ -79,8 +79,10 @@ class IndexDB:
 
         model_name=None opens an existing index as-is, without checking or adopting a model."""
         self.root = Path(root).resolve()
-        self.dir = self.root / config.INDEX_DIRNAME
-        self.dir.mkdir(exist_ok=True)
+        self.dir = config.index_dir(self.root)
+        if self.dir != self.root / config.INDEX_DIRNAME:
+            config.DATA.mkdir(mode=0o700, exist_ok=True)
+        self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / config.INDEX_FILENAME
         self.conn = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
         self.conn.row_factory = sqlite3.Row
@@ -116,7 +118,7 @@ class IndexDB:
         existing = self.get_meta("model_name")
         if model_name is None or pretrained is None:
             if existing is None:
-                raise FileNotFoundError("This folder has no usable index (run `imgsearch index` first)")
+                raise FileNotFoundError("This folder has no usable index (run `imgsearch clip-index` first)")
             return
         if existing is None:
             self.set_meta("schema_version", SCHEMA_VERSION)

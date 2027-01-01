@@ -89,12 +89,80 @@ FLOWER_EN = re.compile(r"\b(?:flowers?|flowering|wildflowers?|blossoms?|petals?)
 BUILDING = re.compile(r"\bbuildings?\b|建筑|楼房|高楼|大楼")
 
 
+# Match whole visual terms only. A narrower phrase can imply a standard
+# pair, but the reverse is not true (cloudy does not imply overcast).
+VISUAL_PAIRS = {
+    ("night view", "夜景"): ("night cityscape", "城市夜景", "night skyline", "night scene"),
+    ("night cityscape", "城市夜景"): (),
+    ("cloudy sky", "多云天空"): ("多云的天空", "cloudy skies", "overcast sky", "overcast",
+                              "overcast skies", "阴天", "阴天的", "阴沉的天空"),
+    ("overcast sky", "阴天"): ("overcast", "overcast skies", "阴天的", "阴沉的天空"),
+    ("mountains", "山脉"): ("mountain range", "mountain ranges"),
+    ("aerial view", "鸟瞰"): ("鸟瞰图", "bird's-eye view", "bird’s-eye view"),
+    ("seagull", "海鸥"): ("seagulls",),
+    ("city skyline", "城市天际线"): (),
+    ("lakeside town", "湖畔小镇"): ("湖畔城镇",),
+    ("green fields", "绿色田野"): (),
+    ("suspension bridge", "悬索桥"): ("吊桥",),
+    ("helicopter", "直升机"): ("helicopters",),
+    ("skyscraper", "摩天大楼"): ("skyscrapers",),
+    ("dusk", "黄昏"): ("黄昏天空", "dusk sky"),
+    ("silhouette", "剪影"): ("silhouettes",),
+}
+
+
+def normalized_visual(words):
+    result = unique(words)
+    seen = {norm(term) for term in result}
+    for pair, variants in VISUAL_PAIRS.items():
+        if seen.intersection(pair + variants):
+            result.extend(unique(pair, seen))
+    # Only add cityscape for a night view with explicit city evidence.
+    if "night view" in seen and seen.intersection({"city skyline", "city lights", "城市灯光"}):
+        result.extend(unique(("night cityscape", "城市夜景"), seen))
+    return result
+
+
+# Promote only complete positive descriptions. Neither free text, uncertain
+# notes nor a folder name can supply evidence for a new visual keyword.
+ACCESSORY = re.compile(
+    r"(?:(?:wearing|wears) )?(?:an? )?"
+    r"(?:(?:black|white|brown|blue|green|red|yellow|beige|dark) )?"
+    r"(sunglasses|sun glasses|太阳镜|墨镜|(?:sun |bucket |straw |baseball )?hat|帽子|渔夫帽|遮阳帽)"
+)
+PERSON = {"man", "woman", "person", "boy", "girl", "child", "男子", "女子", "男人", "女人", "男孩", "女孩"}
+
+
+def visual_terms(obs):
+    words = normalized_visual(obs.get("keywords", []))
+    details = []
+    for subject in obs["subjects"]:
+        details.append(subject["label"])
+        if norm(subject["label"]) in PERSON:
+            details.extend(subject.get("attributes", []))
+    additions = []
+    for text in words + details:
+        term = norm(text)
+        if term in {"streetlight", "street light", "street lamp", "streetlamp", "街灯", "路灯"}:
+            additions.extend(["street light", "streetlight", "路灯"])
+        match = ACCESSORY.fullmatch(term)
+        if match:
+            if match[1] in {"sunglasses", "sun glasses", "太阳镜", "墨镜"}:
+                additions.extend(["sunglasses", "太阳镜", "墨镜"])
+            else:
+                additions.extend(["hat", "帽子"])
+    return unique(words + additions)
+
+
 def vocabulary(obs, root, relative, parents=()):
-    explicit = unique(obs.get("keywords", []))
+    explicit = visual_terms(obs)
     folders = folder_terms(root, relative, parents)
     visible = norm(" ".join([obs["caption"], obs["caption_zh"], *explicit,
                              *(s["label"] for s in obs["subjects"])]))
     related = list(obs.get("related", []))
+    # Subject lists can omit bystanders. Keep the count a search suggestion.
+    if sum(norm(s["label"]) in PERSON for s in obs["subjects"]) == 2:
+        related.extend(["two people", "两个人"])
     for group, synonyms in BROAD.items():
         if matches(visible, group) or matches(visible, group + "s") or any(
                 matches(visible, w) for w in synonyms if not w.isascii() and len(w) > 1):
@@ -116,7 +184,7 @@ def vocabulary(obs, root, relative, parents=()):
             related.extend(["river", "河流", "河", "sea", "ocean", "海", "大海", "海洋"])
     if known:
         related = [word for word in related if not (water_kinds(norm(word)) - known)]
-    # Bilingual aliases remain associations, never added to visual keywords.
+    # Broader categories inferred from captions remain related only.
     evidence = [visible, *(norm(t) for t in explicit + related)]
     if any(FLOWER_EN.search(t) or FLOWER_ZH.search(t) for t in evidence):
         related.extend(["flower", "flowers", "花", "花朵"])
@@ -136,12 +204,24 @@ def contains(value, query):
         return matches(value, phrase) or matches(value, phrase + "s")
     if phrase == "花":
         return bool(FLOWER_ZH.search(value))
+    if phrase == "鸟":
+        return bool(re.search("鸟(?!瞰)", value))
+    if phrase == "bird":
+        return "bird" in re.sub(r"\bbird['’]?s?[- ]eye\b", "", value)
+    # A bare branch can belong to a flowering tree. The adjective
+    # describes the branch in these noun compounds.
+    if phrase in {"bare tree", "leafless tree"}:
+        return bool(re.search(re.escape(phrase) + r"s?\b(?![- ]branch(?:es)?\b)", value))
+    if phrase in {"光秃的树", "光秃秃的树", "枯树"}:
+        return bool(re.search(re.escape(phrase) + "(?!枝)", value))
+    if phrase == "hat":
+        return matches(value, "hat") or matches(value, "hats")
     if phrase in {"海", "河", "江", "湖"}:
         return phrase == value or bool(water_kinds(value) & water_kinds(phrase))
     return phrase in value
 
 
-def find(groups, obs, query):
-    fields = {**groups, "caption": [obs["caption"], obs["caption_zh"]]}
+def find(groups, obs, query, *, captions=True):
+    fields = {**groups, "caption": [obs["caption"], obs["caption_zh"]]} if captions else groups
     return [key for key, values in fields.items()
             if any(contains(v, query) for v in values)]

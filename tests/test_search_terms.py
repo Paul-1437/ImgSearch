@@ -70,3 +70,19 @@ def test_bilingual_categories_are_related_only():
     terms = vocabulary(obs, Path("Flowers"), "x.jpg")
     assert find(terms, obs, "flower") == ["folder"]
     assert not find(terms, obs, "花")
+
+
+def test_visual_pairs_are_additive_and_directional():
+    from imgsearch.search_terms import normalized_visual
+    words = ["Night Cityscape", "多云的天空", "seagulls", "overcast coat"]
+    result = normalized_visual(words)
+    assert result[:len(words)] == words
+    assert {"night view", "夜景", "城市夜景", "cloudy sky", "多云天空", "seagull", "海鸥"} <= set(result)
+    assert "阴天" not in result
+    assert normalized_visual(result) == result
+    assert "cloudy sky" in normalized_visual(["阴天"])
+    assert "night cityscape" not in normalized_visual(["夜景"])
+    obs = dict(caption="night cityscape", caption_zh="夜景", subjects=[], related=["overcast sky"])
+    assert vocabulary(obs, Path("Night view"), "image.jpg")["visual"] == []
+    assert "night cityscape" in normalized_visual(["夜景", "城市天际线"])
+    assert "dusk" in normalized_visual(["黄昏天空"])

@@ -11,11 +11,11 @@ import sys
 import time
 
 
-from . import config, vision
+from . import config, photo_record, vision
 from .metadata import digest
 from .scanner import is_image_name
 
-DATABASE = Path.home() / "Library/Application Support/ImgSearch/vision.sqlite3"
+DATABASE = config.DATA / "vision.sqlite3"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vision_runs(
  id INTEGER PRIMARY KEY, root TEXT NOT NULL, settings TEXT NOT NULL,
@@ -110,11 +110,35 @@ def recognize(client, args, path, sha, parallel):
     return result
 
 
+def save_result(db, key, sha, result):
+    # The caller commits this together with the matching vision_items row.
+    obs = result["observation"]
+    values = (sha, json.dumps(obs), result["seconds"], result["attempts"])
+    if db.execute("INSERT OR IGNORE INTO vision_results VALUES(?,?,?,?,?)",
+                  (key, *values)).rowcount:
+        return key
+    # Inference is not deterministic. Preserve earlier snapshots when two
+    # files with identical bytes carry different valid observations.
+    old = db.execute("SELECT sha,observation,seconds,attempts FROM vision_results WHERE cache_key=?",
+                     (key,)).fetchone()
+    if old[0] == sha and tuple(old[2:]) == values[2:]:
+        try:
+            if json.loads(old[1]) == obs:
+                return key
+        except (ValueError, TypeError, RecursionError):
+            pass  # A malformed cache entry must not block a valid photo record.
+    variant = key + ":" + hashlib.sha256(photo_record.encode([obs, *values[2:]])).hexdigest()
+    db.execute("INSERT OR IGNORE INTO vision_results VALUES(?,?,?,?,?)", (variant, *values))
+    return variant
+
+
 def jobs(db, client, args, root, paths, profile, workers, connect=None):
-    import httpx
     """Workers share the HTTP pool. Only the coordinator reads and writes SQLite."""
+    import httpx
     from . import decode
     decode.init_worker()
+    attrs = photo_record.reader()
+    offline = getattr(args, "offline", False)
     backlog = iter(enumerate(paths, 1))
     active = {}
     by_key = {}
@@ -136,12 +160,33 @@ def jobs(db, client, args, root, paths, profile, workers, connect=None):
                     group = [job]
                 try:
                     sha, key = fingerprint(root, relative, profile)
+                    # Check this particular file even when identical image bytes
+                    # are already cached or being processed by another worker.
+                    problem = None
+                    try:
+                        saved = photo_record.recover(attrs, root / relative, sha, key, args.model)
+                    except (ValueError, OSError, RuntimeError) as exc:
+                        problem = exc
+                        saved = None
+                    if saved is not None:
+                        if fingerprint(root, relative, profile) != (sha, key):
+                            raise ValueError("Source changed during recognition recovery")
+                        key = save_result(db, key, sha, saved)
+                        yield number, relative, "restored", key, None
+                        continue
                     if key in by_key:
                         by_key[key].extend(group)
                         continue
-                    if db.execute("SELECT 1 FROM vision_results WHERE cache_key=?", (key,)).fetchone():
-                        yield number, relative, "cached", key, None
+                    cached = db.execute("""SELECT cache_key FROM vision_results
+                        WHERE sha=? AND (cache_key=? OR cache_key GLOB ?)
+                        ORDER BY cache_key LIMIT 1""", (sha, key, key + ":*")).fetchone()
+                    if cached:
+                        yield number, relative, "cached", cached[0], None
                         continue
+                    if offline:
+                        if problem:
+                            raise problem
+                        raise ValueError("Offline cache miss: no matching SQLite result or photo record")
                 except (ValueError, OSError, RuntimeError) as exc:
                     yield number, relative, "failed", None, exc
                     continue
@@ -173,8 +218,7 @@ def jobs(db, client, args, root, paths, profile, workers, connect=None):
                     retry.extend([[job] for job in group])
                     print("Memory limit reached. Continuing one image at a time.", file=sys.stderr)
                     continue
-                db.execute("INSERT OR IGNORE INTO vision_results VALUES(?,?,?,?,?)",
-                           (key, sha, json.dumps(result["observation"]), result["seconds"], result["attempts"]))
+                key = save_result(db, key, sha, result)
                 number, relative = group[0]
                 yield number, relative, "ok", key, None
                 # Recheck pending duplicates before reusing the committed observation.
@@ -195,14 +239,14 @@ def index(client, args, *, connect=None):
         raise ValueError("--context-root must contain the indexed folder")
     parents = [context_root.name, *root.relative_to(context_root).parts][:-1]
     run_settings = json.dumps(dict(json.loads(profile), parents=parents, concurrency=workers))
-    args.database.parent.mkdir(parents=True, exist_ok=True)
+    args.database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(sqlite3.connect(args.database, timeout=30)) as db, awake(not args.allow_sleep):
         db.executescript(SCHEMA)
         with db:
             run = db.execute("INSERT INTO vision_runs(root,settings,total,state) VALUES(?,?,?,?)",
                              (str(root), run_settings, len(paths), "running")).lastrowid
         print(f"Vision run {run} • {len(paths)} photos", file=sys.stderr, flush=True)
-        counts = {"ok": 0, "cached": 0, "failed": 0}
+        counts = {"ok": 0, "cached": 0, "restored": 0, "failed": 0}
         started = time.monotonic()
         state = "paused"
         try:

@@ -1,4 +1,5 @@
 """Preview and explicitly confirm removal of folder-scoped batch recognition."""
+from collections import Counter
 from contextlib import closing
 import hashlib
 import json
@@ -7,13 +8,14 @@ import sqlite3
 import sys
 
 
-def clear(database, folder, confirm=None):
+def clear(database, folder, confirm=None, *, verified_only=False):
     folder = folder.resolve(strict=True)
     if not folder.is_dir() or folder == folder.parent:
         raise ValueError("Choose a specific photo directory")
     database = database.resolve(strict=True)
     mode = "ro" if confirm is None else "rw"
     with closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db, db:
+        db.row_factory = sqlite3.Row
         # Recompute the preview under a write lock before accepting its confirmation.
         db.execute("BEGIN" if confirm is None else "BEGIN IMMEDIATE")
         roots = {}
@@ -25,12 +27,30 @@ def clear(database, folder, confirm=None):
 
         match = hashlib.sha256()
         records, paths, keys, retained = [], set(), set(), set()
-        for run, number, relative, key in db.execute(
-                "SELECT run,number,relative,cache_key FROM vision_items ORDER BY run,number"):
+        counts = Counter()
+        checked = {}
+        if verified_only:
+            from .finder_tags import MacXattr
+            from .photo_audit import audit, stamp
+            attrs = MacXattr()
+        query = """SELECT i.*, v.settings, r.sha, r.observation, r.seconds, r.attempts
+                   FROM vision_items i JOIN vision_runs v ON i.run=v.id
+                   LEFT JOIN vision_results r ON r.cache_key=i.cache_key ORDER BY i.run,i.number"""
+        for row in db.execute(query):
+            run, number, relative, key = (row[k] for k in ("run", "number", "relative", "cache_key"))
             path = roots[run] / relative
             if Path(relative).is_absolute() or ".." in path.parts:
                 raise ValueError("Invalid stored path")
             if path.is_relative_to(folder):
+                if verified_only:
+                    state, proof = audit(attrs, path, row) if row["observation"] else ("failed", None)
+                    counts[state] += 1
+                    if state != "verified":
+                        if key:
+                            retained.add(key)
+                        continue
+                    match.update(json.dumps(proof).encode())
+                    checked[path] = proof[0]
                 match.update(json.dumps([run, number, str(path), key]).encode())
                 records.append((run, number))
                 paths.add(path)
@@ -43,12 +63,18 @@ def clear(database, folder, confirm=None):
         runs = sorted({run for run, _ in records})
         report = dict(folder=str(folder), runs=runs, photos=len(paths), records=len(records),
                       cache_entries_to_remove=len(orphaned), shared_entries_kept=len(keys & retained))
+        if verified_only:
+            report.update(verified_only=True, states=dict(counts))
         payload = [str(database), report, match.hexdigest(), sorted(orphaned)]
         token = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
         if confirm is None:
             return dict(report, preview=True, confirm=token if records else None)
         if not records or confirm != token:
             raise ValueError("Confirmation does not match. Preview again without --confirm.")
+        # A drive may disconnect or an early file may change during a long pass.
+        if verified_only and any(path.resolve(strict=True) != path or stamp(path) != before
+                                 for path, before in checked.items()):
+            raise ValueError("Library changed during verification. Preview again.")
         db.executemany("DELETE FROM vision_items WHERE run=? AND number=?", records)
         db.executemany("DELETE FROM vision_results WHERE cache_key=?", [(k,) for k in orphaned])
         # Preserve run IDs, original selection counts, and all publication/undo records.
@@ -60,8 +86,9 @@ def clear(database, folder, confirm=None):
 
 def run_clear(args):
     try:
-        print(json.dumps(clear(args.database, args.folder, args.confirm), ensure_ascii=False))
+        print(json.dumps(clear(args.database, args.folder, args.confirm,
+                               verified_only=args.operation == "cache"), ensure_ascii=False))
         return 0
-    except (OSError, sqlite3.Error, ValueError) as exc:
-        print(f"Clear error: {exc}", file=sys.stderr)
+    except (OSError, RuntimeError, sqlite3.Error, ValueError) as exc:
+        print(f"Cache error: {exc}", file=sys.stderr)
         return 1

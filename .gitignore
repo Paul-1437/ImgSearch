@@ -6,6 +6,9 @@ venv/
 .imgsearch/
 preview.html
 *.sqlite*
+*.egg-info/
+build/
+dist/
 .env
 
 # Local notes, credentials and photo review artifacts
